@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.8
+
+### Patch Changes
+
+- 69ea49d: Release workflow only: enforce a ten-minute registry deadline and verify GitHub Release immutability.
+
 ## 3.0.7
 
 ### Patch Changes

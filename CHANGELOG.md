@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.5
+
+### Patch Changes
+
+- 99d196b: Release workflow only: verify each published release after publication, matching npm-package-template. No runtime change.
+- 1c54bd8: Release workflow only: wait for npm to serve provenance attestations before verifying a release. No runtime change.
+
 ## 3.0.4
 
 ### Patch Changes

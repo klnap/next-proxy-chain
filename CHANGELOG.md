@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.9
+
+### Patch Changes
+
+- aa202e5: Release workflow only: accept npm 12 single-value output when waiting for the published version. No runtime change.
+
 ## 3.0.8
 
 ### Patch Changes

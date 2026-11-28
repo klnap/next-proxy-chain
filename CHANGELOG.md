@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.6
+
+### Patch Changes
+
+- a823800: Release workflow only: allow up to ten minutes for npm to serve provenance attestations before verifying a release. No runtime change.
+
 ## 3.0.5
 
 ### Patch Changes

@@ -13,6 +13,8 @@ const routingHeaders = [
   "x-middleware-rewrite",
   "x-middleware-next",
   "x-middleware-override-headers",
+  "x-middleware-redirect",
+  "x-middleware-refresh",
 ];
 
 type Outcome = { res: Response; ran: boolean };
@@ -181,6 +183,30 @@ describe("terminal responses never carry routing control headers", () => {
     expect(ran).toBe(false);
     expect(res.status).toBe(403);
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("strips Next.js redirect and refresh controls from terminal responses", async () => {
+    const handler = chain(
+      [
+        defineHandler({
+          name: "terminal",
+          handle: () =>
+            new Response("blocked", {
+              status: 403,
+              headers: {
+                "x-middleware-redirect": "/elsewhere",
+                "x-middleware-refresh": "1",
+              },
+            }),
+        }),
+      ],
+      { logger: silent },
+    );
+    const response = await handler(new NextRequest("http://localhost/source"), fakeEvent);
+
+    expect(response.status).toBe(403);
+    expect(response.headers.has("x-middleware-redirect")).toBe(false);
+    expect(response.headers.has("x-middleware-refresh")).toBe(false);
   });
 
   for (const kind of terminalKinds) {

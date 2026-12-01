@@ -3,6 +3,12 @@ import { NextRequest, NextResponse } from "next/server.js";
 
 import { createApplicationState, createHandlerContext, createRequestMetadata } from "./context";
 import { cookieItemsFromHeaders, headersDiffer, responseHeaderItems } from "./headers";
+import {
+  assertNextRequestHeaderOverridesSupported,
+  isNextContinuation,
+  nextRewriteDestination,
+  stripNextRoutingHeaders,
+} from "./next-protocol";
 import { createConsoleLogger } from "./logger";
 import { formatTrace, shouldUseColor, supportsUnicode } from "./diagnostics/formatter";
 import { safeDestination, safeDiagnosticText } from "./diagnostics/sanitize";
@@ -22,7 +28,6 @@ import {
   toRule,
 } from "./matching";
 import {
-  assertOverrideMechanismSupported,
   finalizeResponse,
   type ResolvedOutcome,
   resolveRuleResult,
@@ -55,7 +60,7 @@ function normalizeDebugLevel(level: DebugLevel): NormalizedDebugLevel {
 }
 
 function responseOutcome(response: Response): ChainOutcome {
-  const rewrite = response.headers.get("x-middleware-rewrite");
+  const rewrite = nextRewriteDestination(response);
   if (rewrite) {
     return { type: "rewrite", destination: safeDestination(rewrite) ?? "/" };
   }
@@ -67,7 +72,7 @@ function responseOutcome(response: Response): ChainOutcome {
       destination: safeDestination(location),
     };
   }
-  if (response instanceof NextResponse && response.headers.get("x-middleware-next") === "1") {
+  if (isNextContinuation(response)) {
     return { type: "next" };
   }
   return { type: "response", status: response.status };
@@ -143,8 +148,8 @@ type RuleRaw = NextResponse | Response | undefined | void;
  * rewrite classified by resolveRuleResult would resume it, so only a stop response qualifies.
  */
 function isTerminalRecovery(value: unknown): value is Response {
-  // Next.js routes on x-middleware-rewrite whatever the status, so any native rewrite is routing.
-  if (value instanceof NextResponse && value.headers.get("x-middleware-rewrite")) return false;
+  // Next.js routes on a native rewrite whatever the status, so it is never terminal recovery.
+  if (value instanceof NextResponse && nextRewriteDestination(value)) return false;
   return value instanceof Response && resolveRuleResult(value).kind === "stop";
 }
 
@@ -158,35 +163,6 @@ type RecoveredRule = {
   policy: "handler" | "chain";
   details: HandlerTrace["details"];
 };
-
-/**
- * A terminal response is handed to Next.js, which routes on x-middleware-next and x-middleware-rewrite
- * whatever the HTTP status. Every routing control header is removed, so the status and body stand alone.
- */
-function stripRoutingOverrides(res: Response): Response {
-  const keys = [...res.headers.keys()];
-  const remove = keys.filter((key) => {
-    const lower = key.toLowerCase();
-    return (
-      lower === "x-middleware-override-headers" ||
-      lower.startsWith("x-middleware-request-") ||
-      lower === "x-middleware-next" ||
-      lower === "x-middleware-rewrite"
-    );
-  });
-  if (!remove.length) return res;
-  try {
-    for (const key of remove) res.headers.delete(key);
-    return res;
-  } catch {
-    const headers = new Headers(res.headers);
-    for (const key of remove) headers.delete(key);
-    const init = { headers, status: res.status, statusText: res.statusText };
-    return res instanceof NextResponse
-      ? new NextResponse(res.body, init)
-      : new Response(res.body, init);
-  }
-}
 
 type ProxyHandler = (req: NextRequest, event: NextFetchEvent) => Promise<NextResponse | Response>;
 
@@ -234,7 +210,7 @@ export function executeChain<TContext extends object = object>(
   );
   const diagnosticsEnabled = debug || config.onTrace !== undefined || hasHandlerDebug;
 
-  assertOverrideMechanismSupported(strictOverrideCheck);
+  assertNextRequestHeaderOverridesSupported(strictOverrideCheck);
 
   for (let i = 0; i < rules.length; i++) {
     assertIncludeExcludeNoOverlap(rules[i]!.include, rules[i]!.exclude, ruleLabel(rules[i]!, i));
@@ -467,7 +443,7 @@ export function executeChain<TContext extends object = object>(
         );
         if (timeoutError || requestCancelled) {
           if (isTerminalRecovery(recovered)) {
-            const response = stripRoutingOverrides(recovered);
+            const response = stripNextRoutingHeaders(recovered);
             headerWrites.push({
               ruleIndex: i,
               ruleName: label,
@@ -549,7 +525,7 @@ export function executeChain<TContext extends object = object>(
           };
         }
 
-        const response = stripRoutingOverrides(recovered);
+        const response = stripNextRoutingHeaders(recovered);
         headerWrites.push({
           ruleIndex: i,
           ruleName: label,
@@ -758,7 +734,7 @@ export function executeChain<TContext extends object = object>(
                     name: safeDiagnosticText(label, 64),
                     outcome: "continue",
                     source:
-                      raw instanceof NextResponse && raw.headers.get("x-middleware-next") === "1"
+                      raw instanceof Response && isNextContinuation(raw)
                         ? "NextResponse.next()"
                         : "undefined",
                     durationMs: duration,
@@ -770,7 +746,7 @@ export function executeChain<TContext extends object = object>(
           continue;
         }
 
-        const response = stripRoutingOverrides(outcome.response);
+        const response = stripNextRoutingHeaders(outcome.response);
         headerWrites.push({
           ruleIndex: i,
           ruleName: label,
@@ -835,7 +811,7 @@ export function executeChain<TContext extends object = object>(
       const finalReq = materializeRequest();
       const finalRewriteUrl: string | null = pendingRewriteUrl;
 
-      // Forwarding unchanged headers would encode every request header as x-middleware-request-*.
+      // Forwarding unchanged headers would encode every request header in Next's internal protocol.
       const requestInit = finalReq !== req ? { request: { headers: finalReq.headers } } : undefined;
       let final: NextResponse;
       if (finalRewriteUrl) {
@@ -872,7 +848,7 @@ export function executeChain<TContext extends object = object>(
           );
           // No later rule can run here, so a continuation response would skip them. Fail closed.
           if (isTerminalRecovery(recovered)) {
-            const response = stripRoutingOverrides(recovered);
+            const response = stripNextRoutingHeaders(recovered);
             return finish(
               finalizeResponse(
                 response,

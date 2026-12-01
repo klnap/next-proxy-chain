@@ -93,23 +93,16 @@ jobs:
           CONSUMER_DIR: ${{ runner.temp }}/consumer
         run: | # zizmor: ignore[adhoc-packages] install the exact local tarball and pinned peer dependencies; lifecycle scripts are disabled
           mkdir -p "$CONSUMER_DIR"
-          npm install --prefix "$CONSUMER_DIR" --ignore-scripts --no-audit --no-fund "$TARBALL" next@15.5.29 react@18.2.0 react-dom@18.2.0 @types/node@20 @types/react@18 @types/react-dom@18
+          npm install --prefix "$CONSUMER_DIR" --ignore-scripts --no-audit --no-fund "$TARBALL" next@16.4.6 react@19.2.8 react-dom@19.2.8 typescript@5.7.3 @types/node@20 @types/react@19 @types/react-dom@19
           cp -R "$GITHUB_WORKSPACE/tests/consumer/." "$CONSUMER_DIR/"
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --project "$CONSUMER_DIR/tsconfig.json"
           cd "$CONSUMER_DIR"
           bun consumer.mjs
           node consumer.cjs
-
-      - name: Test the tarball with Next.js 16
-        env:
-          TARBALL: ${{ steps.pack.outputs.path }}
-          CONSUMER_DIR: ${{ runner.temp }}/consumer-next16
-        run: | # zizmor: ignore[adhoc-packages] installs the exact local tarball and pinned peer dependencies; lifecycle scripts are disabled
-          mkdir -p "$CONSUMER_DIR"
-          npm install --prefix "$CONSUMER_DIR" --ignore-scripts --no-audit --no-fund "$TARBALL" next@16.4.6 react@19.2.8 react-dom@19.2.8 @types/node@20 @types/react@19 @types/react-dom@19
-          cp -R "$GITHUB_WORKSPACE/tests/consumer/." "$CONSUMER_DIR/"
-          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --project "$CONSUMER_DIR/tsconfig.json"
-          (cd "$CONSUMER_DIR" && node consumer.mjs && node consumer.cjs)
+          cp -R "$GITHUB_WORKSPACE/tests/acceptance/next16-app/app" "$CONSUMER_DIR/"
+          cp "$GITHUB_WORKSPACE/tests/acceptance/next16-app/next.config.mjs" "$CONSUMER_DIR/"
+          cp "$GITHUB_WORKSPACE/tests/acceptance/next16-app/proxy.ts" "$CONSUMER_DIR/proxy.ts"
+          node "$GITHUB_WORKSPACE/tests/acceptance/verify-runtime.mjs" "$CONSUMER_DIR"
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

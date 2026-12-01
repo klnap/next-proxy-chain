@@ -2,14 +2,14 @@ import { nextWithResponseHeaders } from "../helpers/native-response";
 import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
-import { assertOverrideMechanismSupported } from "../../src/core/pipeline";
+import { assertNextRequestHeaderOverridesSupported } from "../../src/core/next-protocol";
 import { chain as composeChain, defineHandler } from "../../src/index";
 
 describe("Proxy Chain Pipeline Integration", () => {
   const fakeEvent = {} as NextFetchEvent;
 
   it("verifies platform override support without errors", () => {
-    expect(() => assertOverrideMechanismSupported()).not.toThrow();
+    expect(() => assertNextRequestHeaderOverridesSupported()).not.toThrow();
   });
 
   it("threads context and native request headers between sequential rules", async () => {
@@ -229,6 +229,26 @@ describe("Proxy Chain Pipeline Integration", () => {
     const listed = res.headers.getSetCookie();
     expect(listed.some((c) => c.includes("from-next=1"))).toBe(true);
     expect(listed.some((c) => c.includes("from-response=2"))).toBe(true);
+  });
+
+  it("keeps Next.js cookie transport aligned with merged response cookies", async () => {
+    const cookieHandler = (name: string, value: string) =>
+      defineHandler({
+        name: `cookie-${name}`,
+        handle: () => {
+          const response = NextResponse.next();
+          response.cookies.set(name, value, { path: "/" });
+          return response;
+        },
+      });
+    const response = await composeChain([
+      cookieHandler("first", "1"),
+      cookieHandler("second", "2"),
+    ])(new NextRequest("http://localhost/cookie"), fakeEvent);
+
+    expect(response.headers.getSetCookie()).toEqual(["first=1; Path=/", "second=2; Path=/"]);
+    expect(response.headers.get("x-middleware-set-cookie")).toContain("first=1");
+    expect(response.headers.get("x-middleware-set-cookie")).toContain("second=2");
   });
 
   it("keeps same-name cookies with different Path", async () => {

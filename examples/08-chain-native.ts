@@ -1,4 +1,4 @@
-// proxy.ts (Next.js 16) or middleware.ts (Next.js 15)
+// proxy.ts (Next.js 16)
 import { chain as composeChain, defineHandler } from "@klnap/next-proxy-chain";
 import { type NextRequest, NextResponse } from "next/server";
 

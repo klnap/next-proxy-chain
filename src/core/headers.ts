@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
 import type { EntryWrite, MergeStrategy } from "./types";
+import { isNextInternalResponseHeader, setNextMiddlewareCookies } from "./next-protocol";
 
 /**
  * Converts HeadersInit or undefined to a standard Web Headers instance.
@@ -53,7 +53,8 @@ function cookieAttribute(setCookie: string, name: string): string {
 export function cookieIdentityKey(setCookie: string): string {
   const name = parseCookieName(setCookie);
   const path = cookieAttribute(setCookie, "path");
-  const domain = cookieAttribute(setCookie, "domain").toLowerCase();
+  // RFC cookie domain matching ignores one leading dot and ASCII case.
+  const domain = cookieAttribute(setCookie, "domain").replace(/^\./u, "").toLowerCase();
   return `${name};domain=${domain};path=${path}`;
 }
 
@@ -69,40 +70,15 @@ export function cookieItemsFromHeaders(headers: Headers): Map<string, string> {
 }
 
 /**
- * Filters out Set-Cookie and internal transport headers (x-middleware-*) from response headers.
+ * Filters cookie and Next.js transport headers from ordinary response-header merging.
  */
 export function responseHeaderItems(headers: Headers): Map<string, string> {
   const map = new Map<string, string>();
   headers.forEach((value, key) => {
-    const lower = key.toLowerCase();
-    if (lower === "set-cookie") return;
-    if (
-      lower.startsWith("x-middleware-next") ||
-      lower.startsWith("x-middleware-rewrite") ||
-      lower.startsWith("x-middleware-override-headers") ||
-      lower.startsWith("x-middleware-request-")
-    ) {
-      return;
-    }
+    if (key.toLowerCase() === "set-cookie" || isNextInternalResponseHeader(key)) return;
     map.set(key, value);
   });
   return map;
-}
-
-/** Decodes the request header replacement encoded by NextResponse.next(). */
-export function decodeOverriddenRequestHeaders(headers: Headers): Headers {
-  const result = new Headers();
-  const overrideHeaderNames = headers.get("x-middleware-override-headers");
-  if (overrideHeaderNames) {
-    for (const name of overrideHeaderNames.split(",")) {
-      const trimmed = name.trim();
-      const val = headers.get(`x-middleware-request-${trimmed}`);
-      if (val !== null) {
-        result.set(trimmed, val);
-      }
-    }
-  }
-  return result;
 }
 
 /**
@@ -171,4 +147,5 @@ export function applyMergedToResponse(
   for (const cookie of cookies.values()) {
     res.headers.append("set-cookie", cookie);
   }
+  setNextMiddlewareCookies(res, cookies.values());
 }

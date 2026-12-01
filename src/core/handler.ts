@@ -4,9 +4,7 @@ import { compileScopes } from "./matching";
 import { assertValidTimeout } from "./timeout";
 import type { HandlerConfig, HandlerRule } from "./types";
 
-function assertHandlerConfig<TContext extends object>(
-  options: HandlerConfig<TContext>,
-): void {
+function assertHandlerConfig<TContext extends object>(options: HandlerConfig<TContext>): void {
   if (
     !options ||
     typeof options !== "object" ||

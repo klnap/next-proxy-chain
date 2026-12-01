@@ -11,7 +11,9 @@ export async function GET(
     scenario,
     addedHeader: requestHeaders.get("x-chain-added"),
     removedHeader: requestHeaders.get("x-chain-removed"),
+    authorization: requestHeaders.get("authorization"),
     sid: requestCookies.get("sid")?.value ?? null,
     other: requestCookies.get("other")?.value ?? null,
+    route: requestCookies.get("route")?.value ?? null,
   });
 }

@@ -136,7 +136,7 @@ return response;
 
 Continued response headers and cookies compose onto the final response. The default merge strategy is last-write-wins. `headerMergeStrategy` and `cookieMergeStrategy` can select `"first-write-wins"` or a custom resolver; returning `null` from a resolver removes that header or cookie identity.
 
-Cookie identity includes cookie name, domain, and path. Distinct paths remain distinct.
+Cookie identity includes cookie name, domain, effective path, and whether it is partitioned. An omitted or invalid `Path` uses the default path derived from the original request URL, so it can collide with an explicit `Path` having the same effective value. Partitioned and unpartitioned cookies can coexist; the top-level partition key is shared by handlers processing the same request. Domain comparison ignores ASCII case and one leading dot. Paths remain case-sensitive.
 
 ## Context and cancellation
 

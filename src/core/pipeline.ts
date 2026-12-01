@@ -32,6 +32,7 @@ export type ResolvedOutcome =
 
 export function resolveRuleResult(
   res: NextResponse | Response | undefined | void,
+  requestPath?: string,
 ): ResolvedOutcome {
   if (res === undefined) {
     return { kind: "continue", responseHeaders: new Map(), cookies: new Map() };
@@ -52,7 +53,7 @@ export function resolveRuleResult(
       kind: "continue",
       ...(request !== null ? { request, requestMode: "replace" as const } : {}),
       responseHeaders: responseHeaderItems(res.headers),
-      cookies: cookieItemsFromHeaders(res.headers),
+      cookies: cookieItemsFromHeaders(res.headers, requestPath),
     };
   }
 
@@ -64,7 +65,7 @@ export function resolveRuleResult(
       kind: "continue",
       ...(request !== null ? { request, requestMode: "replace" as const } : {}),
       responseHeaders: responseHeaderItems(res.headers),
-      cookies: cookieItemsFromHeaders(res.headers),
+      cookies: cookieItemsFromHeaders(res.headers, requestPath),
       rewriteUrl: rewriteHeader,
     };
   }

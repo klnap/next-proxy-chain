@@ -67,7 +67,7 @@ The chain does not wrap responses in another API. Handlers return `NextResponse`
 
 Request headers passed in `NextResponse.next({ request: { headers } })` replace the forwarded request-header set. Clone `request.headers` to preserve existing values. The engine decodes Next.js's internal override metadata so later handlers see the same effective headers. Request headers do not become response headers.
 
-Response headers and cookies from continuing handlers are collected and merged into the final response. The defaults use last-write-wins. Cookies with different name/domain/path identities remain distinct.
+Response headers and cookies from continuing handlers are collected and merged into the final response. The defaults use last-write-wins. Cookie identity includes name, domain, effective path, and partitioned status. An omitted or invalid `Path` uses the default derived from the original request URL; explicit paths remain case-sensitive.
 
 ## Context
 

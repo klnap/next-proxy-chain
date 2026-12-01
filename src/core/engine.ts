@@ -452,7 +452,7 @@ export function executeChain<TContext extends object = object>(
             cookieWrites.push({
               ruleIndex: i,
               ruleName: label,
-              items: cookieItemsFromHeaders(response.headers),
+              items: cookieItemsFromHeaders(response.headers, metadata.originalPathname),
             });
             diagnostics?.push({
               name: safeDiagnosticText(label, 64),
@@ -534,7 +534,7 @@ export function executeChain<TContext extends object = object>(
         cookieWrites.push({
           ruleIndex: i,
           ruleName: label,
-          items: cookieItemsFromHeaders(response.headers),
+          items: cookieItemsFromHeaders(response.headers, metadata.originalPathname),
         });
         diagnostics?.push({
           name: safeDiagnosticText(label, 64),
@@ -678,13 +678,13 @@ export function executeChain<TContext extends object = object>(
         // A malformed return value is attributed to this rule, like a thrown error.
         let outcome: ResolvedOutcome;
         try {
-          outcome = resolveRuleResult(raw);
+          outcome = resolveRuleResult(raw, metadata.originalPathname);
         } catch (err) {
           const recovered = await recoverRuleError(err, i, label, activeReq, duration, "result");
           if ("response" in recovered) return recovered.response;
           raw = recovered.raw;
           recoveredRule = recovered.recovered;
-          outcome = resolveRuleResult(raw);
+          outcome = resolveRuleResult(raw, metadata.originalPathname);
         }
 
         if (outcome.kind === "continue") {
@@ -755,7 +755,7 @@ export function executeChain<TContext extends object = object>(
         cookieWrites.push({
           ruleIndex: i,
           ruleName: label,
-          items: cookieItemsFromHeaders(response.headers),
+          items: cookieItemsFromHeaders(response.headers, metadata.originalPathname),
         });
 
         const terminalOutcome = responseOutcome(response);

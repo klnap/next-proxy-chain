@@ -15,9 +15,28 @@ const port = await new Promise((resolvePort, reject) => {
   });
 });
 
+async function runBuild() {
+  const build = spawn("./node_modules/.bin/next", ["build"], {
+    cwd,
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let buildOutput = "";
+  build.stdout.setEncoding("utf8").on("data", (value) => (buildOutput += value));
+  build.stderr.setEncoding("utf8").on("data", (value) => (buildOutput += value));
+  const exitCode = await new Promise((resolveExit, reject) => {
+    build.once("error", reject);
+    build.once("exit", resolveExit);
+  });
+  if (exitCode !== 0)
+    throw new Error(`Next.js production build failed (${exitCode}).\n${buildOutput}`);
+}
+
+await runBuild();
+
 const child = spawn(
   "./node_modules/.bin/next",
-  ["dev", "--hostname", "127.0.0.1", "--port", String(port)],
+  ["start", "--hostname", "127.0.0.1", "--port", String(port)],
   {
     cwd,
     env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
@@ -48,7 +67,10 @@ try {
   await waitForServer();
 
   const headersResponse = await fetch(`${baseUrl}/headers`, {
-    headers: { "x-chain-removed": "caller-value" },
+    headers: {
+      "x-chain-removed": "caller-value",
+      authorization: "Bearer should-be-removed",
+    },
   });
   assert.equal(headersResponse.status, 200);
   assert.equal(headersResponse.headers.get("x-chain-response"), "client-facing");
@@ -56,9 +78,14 @@ try {
     scenario: "headers",
     addedHeader: "forwarded",
     removedHeader: null,
+    authorization: null,
     sid: null,
     other: null,
+    route: null,
   });
+  assert.equal(headersResponse.headers.get("x-chain-added"), null);
+  assert.equal(headersResponse.headers.get("authorization"), null);
+  assert.equal(headersResponse.headers.get("x-frame-options"), "DENY");
 
   const nativeCookiesResponse = await fetch(`${baseUrl}/native-cookies`);
   const nativeCookieView = await nativeCookiesResponse.json();
@@ -72,22 +99,100 @@ try {
   assert.equal(cookies.filter((cookie) => cookie.startsWith("sid=")).length, 1);
   assert.ok(cookies.some((cookie) => cookie.startsWith("sid=new")));
   assert.ok(cookies.some((cookie) => cookie.startsWith("other=kept")));
+  assert.ok(cookies.some((cookie) => cookie.includes("Partitioned")));
+  assert.ok(cookies.some((cookie) => cookie.startsWith("partitioned=also-kept")));
+  assert.ok(cookies.some((cookie) => cookie.includes("Expires=Wed, 21 Oct 2037 07:28:00 GMT")));
+
+  const defaultPathCookies = await fetch(`${baseUrl}/account/settings`);
+  assert.equal(
+    defaultPathCookies.headers.getSetCookie().filter((cookie) => cookie.startsWith("default-path="))
+      .length,
+    1,
+  );
+  assert.ok(
+    defaultPathCookies.headers
+      .getSetCookie()
+      .some((cookie) => cookie === "default-path=new; Path=/account"),
+  );
+
+  const nativeRewriteResponse = await fetch(`${baseUrl}/native-rewrite`);
+  assert.equal(nativeRewriteResponse.status, 200);
+  const nativeRewriteBody = await nativeRewriteResponse.json();
+  assert.ok(
+    nativeRewriteResponse.headers
+      .getSetCookie()
+      .some((cookie) => cookie.startsWith("route=native-rewrite")),
+  );
 
   const rewriteResponse = await fetch(`${baseUrl}/rewrite`);
   assert.equal(rewriteResponse.status, 200);
-  assert.match(await rewriteResponse.text(), /ELSEWHERE/);
+  assert.equal(rewriteResponse.headers.get("x-frame-options"), "DENY");
+  const rewrittenBody = await rewriteResponse.json();
+  assert.equal(rewrittenBody.scenario, "rewrite-target");
+  assert.equal(rewrittenBody.route, nativeRewriteBody.route);
+  assert.ok(
+    rewriteResponse.headers.getSetCookie().some((cookie) => cookie.startsWith("route=rewrite")),
+  );
 
   const redirectResponse = await fetch(`${baseUrl}/old`, { redirect: "manual" });
   assert.equal(redirectResponse.status, 308);
   assert.equal(new URL(redirectResponse.headers.get("location"), baseUrl).pathname, "/new");
+  assert.equal(redirectResponse.headers.get("x-frame-options"), "DENY");
+  assert.ok(
+    redirectResponse.headers.getSetCookie().some((cookie) => cookie.startsWith("route=old")),
+  );
 
   const terminalResponse = await fetch(`${baseUrl}/terminal`);
   assert.equal(terminalResponse.status, 202);
   assert.equal(await terminalResponse.text(), "terminal");
+  assert.equal(terminalResponse.headers.get("x-frame-options"), "DENY");
+  assert.ok(
+    terminalResponse.headers.getSetCookie().some((cookie) => cookie.startsWith("route=terminal")),
+  );
+
+  const authRejected = await fetch(`${baseUrl}/auth`, { headers: { cookie: "session=invalid" } });
+  assert.equal(authRejected.status, 401);
+  assert.equal(await authRejected.text(), "unauthorized");
+
+  const authAccepted = await fetch(`${baseUrl}/auth`, { headers: { cookie: "session=valid" } });
+  assert.equal(authAccepted.status, 200);
+  assert.equal((await authAccepted.json()).scenario, "auth");
+
+  const securityFailure = await fetch(`${baseUrl}/security-failure`);
+  assert.equal(securityFailure.status, 500);
+  assert.equal(securityFailure.headers.get("x-later-ran"), null);
+
+  const concurrentResults = await Promise.all(
+    Array.from({ length: 16 }, async (_, index) => {
+      const marker = `request-${index}`;
+      const response = await fetch(`${baseUrl}/concurrent`, {
+        headers: { "x-client-marker": marker },
+      });
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.addedHeader, marker);
+      assert.equal(body.authorization, null);
+      return body.addedHeader;
+    }),
+  );
+  assert.equal(new Set(concurrentResults).size, concurrentResults.length);
 
   const streamResponse = await fetch(`${baseUrl}/stream`);
   assert.equal(streamResponse.status, 200);
   assert.equal(await streamResponse.text(), "stream-body");
+
+  const cancelledRequest = new AbortController();
+  const pendingRequest = fetch(`${baseUrl}/slow`, { signal: cancelledRequest.signal }).catch(
+    (error) => error,
+  );
+  await delay(100);
+  cancelledRequest.abort();
+  assert.equal((await pendingRequest).name, "AbortError");
+  await delay(2_100);
+  assert.match(output, /PROBE_NATIVE_ABORTED/u);
+  assert.match(output, /PROBE_FINISHED aborted=true/u);
+  assert.doesNotMatch(output, /LATER_HANDLER_RAN/u);
+  assert.doesNotMatch(output, /SLOW_PAGE_RENDERED/u);
 
   const timeoutResponse = await fetch(`${baseUrl}/timeout`);
   assert.equal(timeoutResponse.status, 504);
@@ -95,7 +200,8 @@ try {
 
   const rejectedRewriteRecovery = await fetch(`${baseUrl}/admin`, { redirect: "manual" });
   assert.equal(rejectedRewriteRecovery.status, 500);
-  assert.doesNotMatch(await rejectedRewriteRecovery.text(), /ELSEWHERE/);
+  assert.doesNotMatch(await rejectedRewriteRecovery.text(), /rewrite-target/);
+  console.log("Next.js production runtime acceptance passed.");
 } catch (error) {
   console.error(error);
   console.error(output);

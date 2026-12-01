@@ -36,7 +36,7 @@ export function listSetCookie(headers: Headers): string[] {
   return single ? [single] : [];
 }
 
-function cookieAttribute(setCookie: string, name: string): string {
+function cookieAttribute(setCookie: string, name: string): string | undefined {
   const parts = setCookie.split(";");
   for (let i = 1; i < parts.length; i++) {
     const piece = parts[i];
@@ -46,25 +46,50 @@ function cookieAttribute(setCookie: string, name: string): string {
     if (key !== name) continue;
     return (eq === -1 ? "" : piece.slice(eq + 1)).trim();
   }
-  return "";
+  return undefined;
+}
+
+function hasCookieAttribute(setCookie: string, name: string): boolean {
+  return setCookie
+    .split(";")
+    .slice(1)
+    .some((piece) => piece.trim().split("=", 1)[0]?.toLowerCase() === name);
 }
 
 /** Identity key so the same cookie name with a different Path or Domain is not collapsed. */
-export function cookieIdentityKey(setCookie: string): string {
+function defaultCookiePath(requestPath: string): string {
+  if (!requestPath.startsWith("/")) return "/";
+  const rightmostSlash = requestPath.lastIndexOf("/");
+  return rightmostSlash <= 0 ? "/" : requestPath.slice(0, rightmostSlash);
+}
+
+export function cookieIdentityKey(setCookie: string, requestPath?: string): string {
   const name = parseCookieName(setCookie);
-  const path = cookieAttribute(setCookie, "path");
+  const declaredPath = cookieAttribute(setCookie, "path");
+  // RFC 6265bis ignores an empty or non-absolute Path and derives the default
+  // from the response URL. Without request context, keep the identity unresolved.
+  const path = declaredPath?.startsWith("/")
+    ? declaredPath
+    : requestPath === undefined
+      ? ""
+      : defaultCookiePath(requestPath);
   // RFC cookie domain matching ignores one leading dot and ASCII case.
-  const domain = cookieAttribute(setCookie, "domain").replace(/^\./u, "").toLowerCase();
-  return `${name};domain=${domain};path=${path}`;
+  const domain = (cookieAttribute(setCookie, "domain") ?? "").replace(/^\./u, "").toLowerCase();
+  // Partitioned and unpartitioned cookies use different storage partitions.
+  const partitioned = hasCookieAttribute(setCookie, "partitioned");
+  return `${name};domain=${domain};path=${path};partitioned=${partitioned}`;
 }
 
 /**
  * Maps Set-Cookie directives by name + domain + path.
  */
-export function cookieItemsFromHeaders(headers: Headers): Map<string, string> {
+export function cookieItemsFromHeaders(
+  headers: Headers,
+  requestPath?: string,
+): Map<string, string> {
   const map = new Map<string, string>();
   for (const value of listSetCookie(headers)) {
-    map.set(cookieIdentityKey(value), value);
+    map.set(cookieIdentityKey(value, requestPath), value);
   }
   return map;
 }

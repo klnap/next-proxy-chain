@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0
+
+### Major Changes
+
+- 2d4a221: Limit the supported Next.js peer range to version 16. Preserve merged cookies in Next.js's internal transport and normalize equivalent cookie domains when composing responses.
+
 ## 3.0.9
 
 ### Patch Changes

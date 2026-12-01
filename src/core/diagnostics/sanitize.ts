@@ -3,7 +3,8 @@ const MAX_TEXT_LENGTH = 160;
 export function safeDiagnosticText(value: string, limit = MAX_TEXT_LENGTH): string {
   let output = "";
   for (const char of value) {
-    const code = char.codePointAt(0)!;
+    const code = char.codePointAt(0);
+    if (code === undefined) continue;
     if (
       code === 0x1b ||
       code < 0x20 ||

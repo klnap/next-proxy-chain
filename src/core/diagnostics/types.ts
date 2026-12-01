@@ -1,6 +1,5 @@
 import type { NextFetchEvent, NextRequest } from "next/server";
 import type { HandlerContext } from "../context";
-import type { OnErrorHandler } from "../types";
 
 export type DebugLevel = false | true | "compact" | "detailed" | "verbose";
 export type NormalizedDebugLevel = false | "compact" | "detailed" | "verbose";

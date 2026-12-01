@@ -30,7 +30,9 @@ describe("documentation examples", () => {
 
   it("01 quick start: the matcher excludes static assets", () => {
     expect(config.matcher).toHaveLength(1);
-    const pattern = new RegExp(`^${config.matcher[0]!}$`);
+    const matcher = config.matcher[0];
+    if (matcher === undefined) throw new Error("Expected the quick start matcher.");
+    const pattern = new RegExp(`^${matcher}$`);
     expect(pattern.test("/_next/static/app.js")).toBe(false);
     expect(pattern.test("/dashboard")).toBe(true);
   });

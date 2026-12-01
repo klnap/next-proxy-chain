@@ -126,7 +126,10 @@ export function mergeWrites(
         continue;
       }
 
-      const previousRule = setBy.get(key)!;
+      const previousRule = setBy.get(key);
+      if (previousRule === undefined) {
+        throw new Error("Header write source is missing for a resolved value.");
+      }
 
       if (typeof strategy === "function") {
         const result = strategy(key, existing, value);

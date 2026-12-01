@@ -129,8 +129,10 @@ describe("request context", () => {
       event,
     );
 
-    expect(Object.getPrototypeOf(context)).toBeNull();
-    expect(context?.applicationState).toBe("mutable");
+    const capturedContext = context;
+    if (!capturedContext) throw new Error("handler context was not captured");
+    expect(Object.getPrototypeOf(capturedContext)).toBeNull();
+    expect(capturedContext.applicationState).toBe("mutable");
     for (const key of [
       "requestId",
       "startedAt",
@@ -140,14 +142,14 @@ describe("request context", () => {
       "originalHostname",
       "signal",
     ]) {
-      expect(Reflect.set(context!, key, "changed")).toBe(false);
-      expect(Reflect.deleteProperty(context!, key)).toBe(false);
-      expect(Reflect.defineProperty(context!, key, { value: "changed" })).toBe(false);
+      expect(Reflect.set(capturedContext, key, "changed")).toBe(false);
+      expect(Reflect.deleteProperty(capturedContext, key)).toBe(false);
+      expect(Reflect.defineProperty(capturedContext, key, { value: "changed" })).toBe(false);
     }
-    expect(Reflect.setPrototypeOf(context!, {})).toBe(false);
-    expect(() => Object.assign(context!, { requestId: "spoofed" })).toThrow();
-    expect(context?.requestId).toMatch(/^req_[0-9a-f-]{36}$/i);
-    expect(context?.applicationState).toBe("mutable");
+    expect(Reflect.setPrototypeOf(capturedContext, {})).toBe(false);
+    expect(() => Object.assign(capturedContext, { requestId: "spoofed" })).toThrow();
+    expect(capturedContext.requestId).toMatch(/^req_[0-9a-f-]{36}$/i);
+    expect(capturedContext.applicationState).toBe("mutable");
   });
 
   it("isolates application state between concurrent requests", async () => {

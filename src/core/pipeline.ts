@@ -31,7 +31,8 @@ export type ResolvedOutcome =
   | { kind: "stop"; response: NextResponse | Response };
 
 export function resolveRuleResult(
-  res: NextResponse | Response | undefined | void,
+  // biome-ignore lint/suspicious/noConfusingVoidType: Native handler callbacks may return void to continue.
+  res: NextResponse | Response | void,
   requestPath?: string,
 ): ResolvedOutcome {
   if (res === undefined) {

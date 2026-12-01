@@ -145,8 +145,7 @@ export function formatTrace(
         recovered: "!",
       };
 
-  for (let index = 0; index < shown.length; index++) {
-    const handler = shown[index]!;
+  for (const handler of shown) {
     const label = handlerLabel(handler);
     const symbol =
       handler.outcome === "continue"

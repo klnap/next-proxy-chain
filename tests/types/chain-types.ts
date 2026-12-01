@@ -48,7 +48,7 @@ export const typed = composeChain<Ctx>([withUser]);
 export const inline = composeChain<Ctx>([
   {
     name: "inline",
-    handle: (_req, _event, ctx) => NextResponse.next(),
+    handle: (_req, _event, _ctx) => NextResponse.next(),
     rules: { include: "/dashboard/**" },
     timeout: 10,
     debug: false,
@@ -94,6 +94,8 @@ composeChain([{ name: "bad-return", handle: () => "continue" }]);
 api.next();
 // @ts-expect-error helper-specific result types are removed
 type RemovedNextResult = api.NextResult;
+const removedNextResult = null as unknown as RemovedNextResult;
+void removedNextResult;
 const incompatibleContext = defineHandler<{ user: string }>({
   name: "user",
   handle: (_request, _event, context) => {

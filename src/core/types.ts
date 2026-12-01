@@ -53,12 +53,8 @@ export type NativeProxy<TContext extends object = object> = (
   event: NextFetchEvent,
   /** Request context added by chain(); Next.js continues to pass its native event unchanged. */
   context: HandlerContext<TContext>,
-) =>
-  | NextResponse
-  | Response
-  | undefined
-  | void
-  | Promise<NextResponse | Response | undefined | void>;
+  // biome-ignore lint/suspicious/noConfusingVoidType: Promise<void> handlers are part of the callback contract.
+) => NextResponse | Response | void | Promise<NextResponse | Response | void>;
 
 /**
  * A single proxy execution function.
@@ -67,12 +63,8 @@ export type HandlerFn<TContext extends object = object> = (
   request: NextRequest,
   context: HandlerContext<TContext>,
   event: NextFetchEvent,
-) =>
-  | NextResponse
-  | Response
-  | undefined
-  | void
-  | Promise<NextResponse | Response | undefined | void>;
+  // biome-ignore lint/suspicious/noConfusingVoidType: Promise<void> handlers are part of the callback contract.
+) => NextResponse | Response | void | Promise<NextResponse | Response | void>;
 
 export type HandlerRule<TContext extends object = object> = BaseHandlerRule<
   HandlerFn<TContext>,
@@ -104,9 +96,10 @@ export interface ChainLogger {
  *
  * - `Response` — stop the pipeline and return it
  * - `NextResponse.next()` — continue after an ordinary rule error only
- * - `undefined` / `void` / `null` — fail closed (`500`)
+ * - no return value or `null` — fail closed (`500`)
  */
-export type OnErrorResult = NextResponse | Response | undefined | void | null;
+// biome-ignore lint/suspicious/noConfusingVoidType: `void` permits both sync and async callbacks with no return value.
+export type OnErrorResult = NextResponse | Response | void | null;
 
 export type OnErrorHandler<TContext extends object = object> = (
   error: unknown,

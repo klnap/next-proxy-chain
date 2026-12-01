@@ -141,7 +141,8 @@ function safeLogger(logger: ChainLogger): ChainLogger {
   };
 }
 
-type RuleRaw = NextResponse | Response | undefined | void;
+// biome-ignore lint/suspicious/noConfusingVoidType: Handler return values are void when a rule continues implicitly.
+type RuleRaw = NextResponse | Response | void;
 
 /**
  * Timeout, cancellation, and engine recovery must end routing. A continuation or successful
@@ -212,9 +213,11 @@ export function executeChain<TContext extends object = object>(
 
   assertNextRequestHeaderOverridesSupported(strictOverrideCheck);
 
-  for (let i = 0; i < rules.length; i++) {
-    assertIncludeExcludeNoOverlap(rules[i]!.include, rules[i]!.exclude, ruleLabel(rules[i]!, i));
-    assertValidTimeout(rules[i]!.timeout);
+  let index = 0;
+  for (const rule of rules) {
+    assertIncludeExcludeNoOverlap(rule.include, rule.exclude, ruleLabel(rule, index));
+    assertValidTimeout(rule.timeout);
+    index++;
   }
 
   return async function proxy(req: NextRequest, event: NextFetchEvent) {
@@ -230,11 +233,15 @@ export function executeChain<TContext extends object = object>(
       forcedOutcome?: ChainOutcome,
     ): NextResponse | Response => {
       if (!diagnostics) return response;
-      for (let i = nextHandlerIndex; i < rules.length; i++) {
-        diagnostics.push({
-          name: safeDiagnosticText(ruleLabel(rules[i]!, i), 64),
-          outcome: "not-reached",
-        });
+      let i = 0;
+      for (const rule of rules) {
+        if (i >= nextHandlerIndex) {
+          diagnostics.push({
+            name: safeDiagnosticText(ruleLabel(rule, i), 64),
+            outcome: "not-reached",
+          });
+        }
+        i++;
       }
       const trace: ChainTrace = {
         requestId,
@@ -362,6 +369,7 @@ export function executeChain<TContext extends object = object>(
     const recoverRuleError = async (
       err: unknown,
       i: number,
+      rule: HandlerRule<TContext>,
       label: string,
       req: NextRequest,
       durationMs: number,
@@ -371,10 +379,10 @@ export function executeChain<TContext extends object = object>(
     > => {
       const timeoutError = err instanceof RuleTimeoutError;
       const requestCancelled = err instanceof RequestCancellationError;
-      const errorHandler = rules[i]!.onError ?? config.onError;
-      const errorPolicy = rules[i]!.onError ? "handler" : "chain";
+      const errorHandler = rule.onError ?? config.onError;
+      const errorPolicy = rule.onError ? "handler" : "chain";
       const diagnosticPhase = phase === "before-handler" ? "handler" : phase;
-      const details = handlerDetails(rules[i]!, timeout, "matched", "matched", "not-matched");
+      const details = handlerDetails(rule, timeout, "matched", "matched", "not-matched");
 
       const stopFailure = (
         policy: "none" | "handler" | "chain",
@@ -570,14 +578,16 @@ export function executeChain<TContext extends object = object>(
     };
 
     try {
-      for (let i = 0; i < rules.length; i++) {
-        const rule = rules[i]!;
+      let i = -1;
+      for (const rule of rules) {
+        i++;
         const label = ruleLabel(rule, i);
         nextHandlerIndex = i;
         if (req.signal.aborted) {
           const cancelled = await recoverRuleError(
             new RequestCancellationError(),
             i,
+            rule,
             label,
             materializeRequest(),
             0,
@@ -663,6 +673,7 @@ export function executeChain<TContext extends object = object>(
           const recovered = await recoverRuleError(
             err,
             i,
+            rule,
             label,
             activeReq,
             monotonicNow() - executionStartedAt,
@@ -674,13 +685,21 @@ export function executeChain<TContext extends object = object>(
         }
 
         let raw = result.raw;
-        let duration = monotonicNow() - executionStartedAt;
+        const duration = monotonicNow() - executionStartedAt;
         // A malformed return value is attributed to this rule, like a thrown error.
         let outcome: ResolvedOutcome;
         try {
           outcome = resolveRuleResult(raw, metadata.originalPathname);
         } catch (err) {
-          const recovered = await recoverRuleError(err, i, label, activeReq, duration, "result");
+          const recovered = await recoverRuleError(
+            err,
+            i,
+            rule,
+            label,
+            activeReq,
+            duration,
+            "result",
+          );
           if ("response" in recovered) return recovered.response;
           raw = recovered.raw;
           recoveredRule = recovered.recovered;
@@ -841,10 +860,11 @@ export function executeChain<TContext extends object = object>(
       return finish(finalResponse);
     } catch (err) {
       if (!diagnosticsEnabled) logger.error("proxy chain execution failed");
-      if (config.onError) {
+      const onError = config.onError;
+      if (onError) {
         try {
           const recovered = await runInRecoveryScope(req.signal, (signal) =>
-            config.onError!(err, -1, materializeRequest(), contextFor(signal)),
+            onError(err, -1, materializeRequest(), contextFor(signal)),
           );
           // No later rule can run here, so a continuation response would skip them. Fail closed.
           if (isTerminalRecovery(recovered)) {

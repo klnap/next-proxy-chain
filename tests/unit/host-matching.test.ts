@@ -40,9 +40,10 @@ describe("host alternatives keep individual semantics", () => {
 
   it("repeated tests with a global or sticky regex stay deterministic", () => {
     const [a, b] = host([/^a\.com$/g, /^b\.com$/y] as RegExp[]);
+    if (!a || !b) throw new Error("Expected both host expressions to compile.");
     for (let i = 0; i < 4; i++) {
-      expect(a!.test("a.com")).toBe(true);
-      expect(b!.test("b.com")).toBe(true);
+      expect(a.test("a.com")).toBe(true);
+      expect(b.test("b.com")).toBe(true);
     }
   });
 

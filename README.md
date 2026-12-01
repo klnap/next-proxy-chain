@@ -351,7 +351,7 @@ Formatted and structured traces omit header values, cookie values, raw query val
 
 ## Compatibility
 
-The package declares `next >=16.0.0` as a peer dependency: Next.js 15 is not supported. Runtime acceptance has been verified with Next.js 16.0.0 and 16.4.6; newer Next.js majors are within the declared peer range but have not yet been runtime-verified. Use a currently patched Next.js release in production. Node.js `>=20.9.0` is required by Next.js 16. The package provides ESM and CommonJS entrypoints with TypeScript declarations.
+The package supports Next.js 16 and declares `next ^16.0.0` as a peer dependency. Runtime acceptance has been verified with Next.js 16.0.0 and 16.4.6, not every version in the peer range. Use a currently patched Next.js 16 release in production. Node.js `>=20.9.0` is required by Next.js 16. The package provides ESM and CommonJS entrypoints with TypeScript declarations.
 
 The packed consumer was built and checked over production HTTP with Next.js 16.0.0 and 16.4.6 on Node.js 26.13.1. The 16.0.0 run checks the compatibility boundary only; it is not a deployment recommendation. Use a currently patched release and follow the [Next.js security advisories](https://github.com/vercel/next.js/security/advisories). Next.js versions beyond those two were not part of this verification.
 

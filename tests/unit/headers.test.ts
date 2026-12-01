@@ -3,7 +3,6 @@ import {
   applyMergedToResponse,
   cookieIdentityKey,
   cookieItemsFromHeaders,
-  decodeOverriddenRequestHeaders,
   headersDiffer,
   headersInitToHeaders,
   listSetCookie,
@@ -11,6 +10,7 @@ import {
   parseCookieName,
   responseHeaderItems,
 } from "../../src/core/headers";
+import { nextRequestHeaderOverrides } from "../../src/core/next-protocol";
 
 describe("headers: initialization and difference comparison", () => {
   it("converts HeadersInit into Headers instance", () => {
@@ -98,6 +98,19 @@ describe("headers: cookie parsing and deduplication", () => {
     expect(a).not.toBe(c);
   });
 
+  it("treats a leading dot in Domain as semantically insignificant", () => {
+    const dotted = cookieIdentityKey("sid=old; Domain=.Example.com; Path=/");
+    const undotted = cookieIdentityKey("sid=new; Domain=example.com; Path=/");
+    expect(dotted).toBe(undotted);
+
+    const headers = new Headers();
+    headers.append("set-cookie", "sid=old; Domain=.Example.com; Path=/");
+    headers.append("set-cookie", "sid=new; Domain=example.com; Path=/");
+    expect([...cookieItemsFromHeaders(headers).values()]).toEqual([
+      "sid=new; Domain=example.com; Path=/",
+    ]);
+  });
+
   it("does not split a single Set-Cookie on Expires commas", () => {
     const headers = new Headers();
     headers.append("set-cookie", "session=1; Path=/; Expires=Wed, 21 Oct 2015 07:28:00 GMT");
@@ -112,15 +125,33 @@ describe("headers: response header filtering and merge", () => {
     const headers = new Headers({
       "x-response-id": "res-999",
       "x-middleware-next": "1",
+      "x-middleware-refresh": "1",
+      "x-middleware-redirect": "/internal",
       "x-middleware-override-headers": "x-foo",
+      "x-middleware-set-cookie": "internal=token",
       "set-cookie": "token=secret",
     });
 
     const items = responseHeaderItems(headers);
     expect(items.has("x-response-id")).toBe(true);
     expect(items.has("x-middleware-next")).toBe(false);
+    expect(items.has("x-middleware-refresh")).toBe(false);
+    expect(items.has("x-middleware-redirect")).toBe(false);
     expect(items.has("x-middleware-override-headers")).toBe(false);
+    expect(items.has("x-middleware-set-cookie")).toBe(false);
     expect(items.has("set-cookie")).toBe(false);
+  });
+
+  it("preserves application headers that only share a prefix with Next.js controls", () => {
+    const items = responseHeaderItems(
+      new Headers({
+        "x-middleware-next-hop": "application-value",
+        "x-middleware-rewrite-target": "application-target",
+      }),
+    );
+
+    expect(items.get("x-middleware-next-hop")).toBe("application-value");
+    expect(items.get("x-middleware-rewrite-target")).toBe("application-target");
   });
 
   it("decodes Next.js request override headers", () => {
@@ -130,9 +161,9 @@ describe("headers: response header filtering and merge", () => {
       "x-middleware-request-x-org-id": "org_xyz",
     });
 
-    const decoded = decodeOverriddenRequestHeaders(headers);
-    expect(decoded.get("x-user-id")).toBe("usr_abc");
-    expect(decoded.get("x-org-id")).toBe("org_xyz");
+    const decoded = nextRequestHeaderOverrides(headers);
+    expect(decoded?.get("x-user-id")).toBe("usr_abc");
+    expect(decoded?.get("x-org-id")).toBe("org_xyz");
   });
 
   it("preserves native deletion semantics for omitted replacement values", () => {
@@ -141,8 +172,8 @@ describe("headers: response header filtering and merge", () => {
       "x-middleware-request-x-keep": "yes",
     });
 
-    const decoded = decodeOverriddenRequestHeaders(headers);
-    expect([...decoded]).toEqual([["x-keep", "yes"]]);
+    const decoded = nextRequestHeaderOverrides(headers);
+    expect([...(decoded ?? [])]).toEqual([["x-keep", "yes"]]);
   });
 
   it("merges writes using last-write-wins by default", () => {

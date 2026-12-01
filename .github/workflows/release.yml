@@ -170,14 +170,7 @@ jobs:
           ]) {
             if (!files.includes(file)) throw new Error(`Missing tarball file: ${file}`);
           }
-           const consumer = path.join(process.env.RUNNER_TEMP, "release-consumer");
-           execFileSync("mkdir", ["-p", consumer]);
            const fs = await import("node:fs/promises");
-           await fs.cp("tests/consumer", consumer, { recursive: true });
-           execFileSync("npm", ["install", "--prefix", consumer, "--ignore-scripts", "--no-audit", "--no-fund", tarball, "next@15.5.29", "react@18.2.0", "react-dom@18.2.0", "@types/node@20", "@types/react@18", "@types/react-dom@18"], { stdio: "inherit" });
-           execFileSync(path.resolve("node_modules/.bin/tsc"), ["--project", path.join(consumer, "tsconfig.json")], { stdio: "inherit" });
-           execFileSync("bun", [path.join(consumer, "consumer.mjs")], { cwd: consumer, stdio: "inherit" });
-           execFileSync("node", [path.join(consumer, "consumer.cjs")], { cwd: consumer, stdio: "inherit" });
            const consumer16 = path.join(process.env.RUNNER_TEMP, "release-consumer-next16");
            execFileSync("mkdir", ["-p", consumer16]);
            await fs.cp("tests/consumer", consumer16, { recursive: true });

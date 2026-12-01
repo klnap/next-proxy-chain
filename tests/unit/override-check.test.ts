@@ -2,45 +2,45 @@ import { afterEach, describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest } from "next/server";
 import {
-  assertOverrideMechanismSupported,
-  resetOverrideMechanismProbeForTests,
-  setOverrideMechanismProbeForTests,
-} from "../../src/core/pipeline";
+  assertNextRequestHeaderOverridesSupported,
+  resetNextRequestHeaderOverrideProbeForTests,
+  setNextRequestHeaderOverrideProbeForTests,
+} from "../../src/core/next-protocol";
 import { chain as composeChain } from "../../src/index";
 
 afterEach(() => {
-  resetOverrideMechanismProbeForTests();
+  resetNextRequestHeaderOverrideProbeForTests();
 });
 
-describe("assertOverrideMechanismSupported strict cache", () => {
+describe("Next.js request override capability probe", () => {
   it("throws on strict=true after strict=false warmed an unsupported cache", () => {
-    setOverrideMechanismProbeForTests(() => false);
+    setNextRequestHeaderOverrideProbeForTests(() => false);
 
-    expect(assertOverrideMechanismSupported(false)).toBe(false);
-    expect(() => assertOverrideMechanismSupported(true)).toThrow(
-      /does not support x-middleware-next header overrides/,
+    expect(assertNextRequestHeaderOverridesSupported(false)).toBe(false);
+    expect(() => assertNextRequestHeaderOverridesSupported(true)).toThrow(
+      /does not support request header overrides/,
     );
   });
 
   it("does not throw on strict=false after strict=true cached unsupported capability", () => {
-    setOverrideMechanismProbeForTests(() => false);
+    setNextRequestHeaderOverrideProbeForTests(() => false);
 
-    expect(() => assertOverrideMechanismSupported(true)).toThrow(
-      /does not support x-middleware-next header overrides/,
+    expect(() => assertNextRequestHeaderOverridesSupported(true)).toThrow(
+      /does not support request header overrides/,
     );
-    expect(assertOverrideMechanismSupported(false)).toBe(false);
+    expect(assertNextRequestHeaderOverridesSupported(false)).toBe(false);
   });
 
   it("runs the probe only once while applying strict on each call", () => {
     let probeCalls = 0;
-    setOverrideMechanismProbeForTests(() => {
+    setNextRequestHeaderOverrideProbeForTests(() => {
       probeCalls++;
       return false;
     });
 
-    expect(assertOverrideMechanismSupported(false)).toBe(false);
-    expect(() => assertOverrideMechanismSupported(true)).toThrow();
-    expect(assertOverrideMechanismSupported(false)).toBe(false);
+    expect(assertNextRequestHeaderOverridesSupported(false)).toBe(false);
+    expect(() => assertNextRequestHeaderOverridesSupported(true)).toThrow();
+    expect(assertNextRequestHeaderOverridesSupported(false)).toBe(false);
     expect(probeCalls).toBe(1);
   });
 });
@@ -49,16 +49,16 @@ describe("chain strictOverrideCheck cache", () => {
   const fakeEvent = {} as NextFetchEvent;
 
   it("throws when strictOverrideCheck=true follows a warmed unsupported cache", () => {
-    setOverrideMechanismProbeForTests(() => false);
+    setNextRequestHeaderOverrideProbeForTests(() => false);
 
     expect(() => composeChain([], { strictOverrideCheck: false })).not.toThrow();
     expect(() => composeChain([], { strictOverrideCheck: true })).toThrow(
-      /does not support x-middleware-next header overrides/,
+      /does not support request header overrides/,
     );
   });
 
   it("does not throw when strictOverrideCheck=false reuses cached unsupported capability", () => {
-    setOverrideMechanismProbeForTests(() => false);
+    setNextRequestHeaderOverrideProbeForTests(() => false);
 
     expect(() => composeChain([], { strictOverrideCheck: true })).toThrow();
     expect(() => composeChain([], { strictOverrideCheck: false })).not.toThrow();

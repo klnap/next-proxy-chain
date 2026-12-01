@@ -2,10 +2,14 @@ import { NextResponse } from "next/server.js";
 import {
   applyMergedToResponse,
   cookieItemsFromHeaders,
-  decodeOverriddenRequestHeaders,
   mergeWrites,
   responseHeaderItems,
 } from "./headers";
+import {
+  isNextContinuation,
+  nextRequestHeaderOverrides,
+  nextRewriteDestination,
+} from "./next-protocol";
 import type { ChainLogger, EntryWrite, MergeStrategy } from "./types";
 
 export function safeInternalError(): NextResponse {
@@ -13,80 +17,6 @@ export function safeInternalError(): NextResponse {
     status: 500,
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
-}
-
-const UNSUPPORTED_OVERRIDE_MSG =
-  "[proxy-chain] Warning: platform NextResponse.next() does not support x-middleware-next header overrides.";
-const VERIFY_OVERRIDE_MSG =
-  "[proxy-chain] Warning: unable to verify NextResponse request override mechanism.";
-
-type CachedOverrideProbe =
-  | { kind: "supported" }
-  | { kind: "unsupported" }
-  | { kind: "error"; err: unknown };
-
-let cachedOverrideProbe: CachedOverrideProbe | null = null;
-let overrideProbeForTests: (() => boolean) | null = null;
-
-function runOverrideProbe(): boolean {
-  if (overrideProbeForTests) return overrideProbeForTests();
-
-  const testRes = NextResponse.next({
-    request: { headers: new Headers({ "x-proxy-chain-probe": "1" }) },
-  });
-  const overridden = (testRes.headers.get("x-middleware-override-headers") ?? "")
-    .split(",")
-    .map((name) => name.trim());
-  return (
-    testRes.headers.get("x-middleware-next") === "1" &&
-    overridden.includes("x-proxy-chain-probe") &&
-    testRes.headers.get("x-middleware-request-x-proxy-chain-probe") === "1"
-  );
-}
-
-function throwForCachedProbe(probe: Exclude<CachedOverrideProbe, { kind: "supported" }>): never {
-  if (probe.kind === "unsupported") throw new Error(UNSUPPORTED_OVERRIDE_MSG);
-  throw probe.err instanceof Error ? probe.err : new Error(VERIFY_OVERRIDE_MSG);
-}
-
-function resolveCachedProbe(probe: CachedOverrideProbe, strict: boolean): boolean {
-  if (probe.kind === "supported") return true;
-  if (strict) throwForCachedProbe(probe);
-  return false;
-}
-
-/** @internal Reset cached override probe between tests. */
-export function resetOverrideMechanismProbeForTests(): void {
-  cachedOverrideProbe = null;
-  overrideProbeForTests = null;
-}
-
-/** @internal Inject deterministic override probe results in tests. */
-export function setOverrideMechanismProbeForTests(probe: (() => boolean) | null): void {
-  cachedOverrideProbe = null;
-  overrideProbeForTests = probe;
-}
-
-export function assertOverrideMechanismSupported(strict = false): boolean {
-  if (cachedOverrideProbe !== null) return resolveCachedProbe(cachedOverrideProbe, strict);
-
-  try {
-    const isSupported = runOverrideProbe();
-    if (isSupported) {
-      cachedOverrideProbe = { kind: "supported" };
-      return true;
-    }
-
-    cachedOverrideProbe = { kind: "unsupported" };
-    if (strict) throw new Error(UNSUPPORTED_OVERRIDE_MSG);
-    console.warn(UNSUPPORTED_OVERRIDE_MSG);
-    return false;
-  } catch (err) {
-    cachedOverrideProbe = { kind: "error", err };
-    if (strict) throw err instanceof Error ? err : new Error(VERIFY_OVERRIDE_MSG);
-    console.warn(VERIFY_OVERRIDE_MSG, err);
-    return false;
-  }
 }
 
 export type ResolvedOutcome =
@@ -115,37 +45,24 @@ export function resolveRuleResult(
   }
 
   // Only NextResponse may request continuation. A relayed plain Response must not rewrite or continue the chain.
-  if (res instanceof NextResponse && res.headers.get("x-middleware-next") === "1") {
-    let request: Headers | undefined;
-    const decoded = decodeOverriddenRequestHeaders(res.headers);
-    const hasRequestOverride = res.headers.has("x-middleware-override-headers");
-    if (hasRequestOverride) {
-      request = decoded;
-    }
+  if (isNextContinuation(res)) {
+    const request = nextRequestHeaderOverrides(res.headers);
 
     return {
       kind: "continue",
-      request,
-      ...(hasRequestOverride ? { requestMode: "replace" as const } : {}),
+      ...(request !== null ? { request, requestMode: "replace" as const } : {}),
       responseHeaders: responseHeaderItems(res.headers),
       cookies: cookieItemsFromHeaders(res.headers),
     };
   }
 
-  const rewriteHeader =
-    res instanceof NextResponse ? res.headers.get("x-middleware-rewrite") : null;
+  const rewriteHeader = nextRewriteDestination(res);
   if (rewriteHeader && (res.status === 200 || !res.status)) {
-    let request: Headers | undefined;
-    const decoded = decodeOverriddenRequestHeaders(res.headers);
-    const hasRequestOverride = res.headers.has("x-middleware-override-headers");
-    if (hasRequestOverride) {
-      request = decoded;
-    }
+    const request = nextRequestHeaderOverrides(res.headers);
 
     return {
       kind: "continue",
-      request,
-      ...(hasRequestOverride ? { requestMode: "replace" as const } : {}),
+      ...(request !== null ? { request, requestMode: "replace" as const } : {}),
       responseHeaders: responseHeaderItems(res.headers),
       cookies: cookieItemsFromHeaders(res.headers),
       rewriteUrl: rewriteHeader,

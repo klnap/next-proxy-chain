@@ -81,6 +81,8 @@ For ordinary handler errors, handler-level `onError` takes precedence over chain
 - A Web `Response` terminates with that response.
 - `undefined`, `void`, `null`, a throw, or an unsupported return fails closed with `500`.
 
+Continuing recovery skips the handler that failed. It is an explicit fail-open choice for that handler, so use it only for optional work and avoid a chain-level continuation when security gates are present. Return a terminal `401`, `403`, or `503` when a security handler cannot complete safely.
+
 Timeout, request-cancellation, and engine-level recovery accept only a terminal Web `Response`. Continuation and `NextResponse.rewrite()` are rejected, so a timed-out gate cannot rewrite a request past later handlers. This is routing correctness, not an authorization guarantee: the application remains responsible for its own access checks. Without timeout recovery, the chain returns `500`, but ignored work may continue. Without cancellation recovery, the chain stops and returns the native `NextResponse.next()` handoff; Next.js may continue downstream routing after a client disconnect. This handoff is not fail-closed.
 
 ## Timeouts
@@ -96,7 +98,6 @@ Each request gets isolated context. Built-in request metadata is immutable; appl
 ## Next.js version notes
 
 - Next.js 16 uses `proxy.ts` and the Node.js runtime by default. Proxy does not accept a `runtime` setting.
-- Next.js 15 uses `middleware.ts` and may run on Edge. Edge behavior must be verified separately for the target release.
 - `config.matcher` decides which paths reach Proxy or Middleware. Handler scopes cannot widen that set.
 
 ## Reporting a vulnerability

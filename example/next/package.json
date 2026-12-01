@@ -1,0 +1,22 @@
+{
+  "name": "@klnap/next-proxy-chain-playground-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --turbopack --hostname 127.0.0.1 --port ${PROXY_CHAIN_PORT:-3300}",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port ${PROXY_CHAIN_PORT:-3300}"
+  },
+  "dependencies": {
+    "@klnap/next-proxy-chain": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "typescript": "5.7.3"
+  }
+}

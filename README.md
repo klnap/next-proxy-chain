@@ -353,7 +353,11 @@ Formatted and structured traces omit header values, cookie values, raw query val
 
 The package supports Next.js 16 and declares `next ^16.0.0` as a peer dependency. Runtime acceptance has been verified with Next.js 16.0.0 and 16.4.6, not every version in the peer range. Use a currently patched Next.js 16 release in production. Node.js `>=20.9.0` is required by Next.js 16. The package provides ESM and CommonJS entrypoints with TypeScript declarations.
 
-The packed consumer was built and checked over production HTTP with Next.js 16.0.0 and 16.4.6 on Node.js 26.13.1. The 16.0.0 run checks the compatibility boundary only; it is not a deployment recommendation. Use a currently patched release and follow the [Next.js security advisories](https://github.com/vercel/next.js/security/advisories). Next.js versions beyond those two were not part of this verification.
+The packed consumer was built and checked over production HTTP with Next.js 16.0.0 on Node.js 20.20.2 and Next.js 16.4.6 on Node.js 26.13.1. The 16.0.0 run checks the compatibility boundary only; it is not a deployment recommendation. Use a currently patched release and follow the [Next.js security advisories](https://github.com/vercel/next.js/security/advisories). Other versions in the Next.js 16 peer range were not part of this verification.
+
+## Development
+
+Run the local Next.js playground and a reliable package watch build with `bun run dev`. See [the playground guide](example/README.md) for scenarios and configuration.
 
 ## Documentation
 

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreDependencies": ["npm"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "bench/*.{ts,mjs}",
+        "examples/*.ts",
+        "scripts/await-registry.{mjs,d.mts}",
+        "scripts/*.ts",
+        "tests/acceptance/verify-runtime.mjs",
+        "tests/acceptance/next16-app/**/*.{ts,tsx,mjs}",
+        "tests/consumer/*.{cjs,cts,mjs,mts}",
+        "tests/types/*.ts"
+      ]
+    }
+  },
+  "ignoreBinaries": ["consumer.mjs"]
+}

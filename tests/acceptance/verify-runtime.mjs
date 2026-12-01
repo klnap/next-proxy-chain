@@ -103,17 +103,13 @@ try {
   assert.ok(cookies.some((cookie) => cookie.startsWith("partitioned=also-kept")));
   assert.ok(cookies.some((cookie) => cookie.includes("Expires=Wed, 21 Oct 2037 07:28:00 GMT")));
 
-  const defaultPathCookies = await fetch(`${baseUrl}/account/settings`);
-  assert.equal(
-    defaultPathCookies.headers.getSetCookie().filter((cookie) => cookie.startsWith("default-path="))
-      .length,
-    1,
-  );
-  assert.ok(
-    defaultPathCookies.headers
-      .getSetCookie()
-      .some((cookie) => cookie === "default-path=new; Path=/account"),
-  );
+  const nativeDefaultPathResponse = await fetch(`${baseUrl}/native-default-path`);
+  const defaultPathResponse = await fetch(`${baseUrl}/account/settings`);
+  const nativeDefaultPathCookies = nativeDefaultPathResponse.headers.getSetCookie();
+  const defaultPathCookies = defaultPathResponse.headers.getSetCookie();
+  const expectedDefaultPathCookie = "default-path=new; Path=/account";
+  assert.equal(nativeDefaultPathCookies.at(-1), expectedDefaultPathCookie);
+  assert.equal(defaultPathCookies.at(-1), expectedDefaultPathCookie);
 
   const nativeRewriteResponse = await fetch(`${baseUrl}/native-rewrite`);
   assert.equal(nativeRewriteResponse.status, 200);

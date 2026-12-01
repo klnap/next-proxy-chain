@@ -247,6 +247,12 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
     );
     return response;
   }
+  if (request.nextUrl.pathname === "/native-default-path") {
+    const response = NextResponse.next();
+    response.headers.append("set-cookie", "default-path=old");
+    response.headers.append("set-cookie", "default-path=new; Path=/account");
+    return response;
+  }
   if (request.nextUrl.pathname === "/native-rewrite") {
     const response = NextResponse.rewrite(new URL("/rewrite-target", request.url));
     response.cookies.set("route", "native-rewrite", { path: "/" });

@@ -108,6 +108,10 @@ jobs:
           cd "$CONSUMER_DIR"
           bun consumer.mjs
           node consumer.cjs
+          # The isolated CJS consumer was already type-checked and executed above.
+          # Next.js applies `module: preserve`, which is incompatible with a `.cts`
+          # fixture in the same project, so remove that fixture before its app build.
+          node -e 'require("node:fs").unlinkSync("consumer.cts")'
           cp -R "$GITHUB_WORKSPACE/tests/acceptance/next16-app/app" "$CONSUMER_DIR/"
           cp "$GITHUB_WORKSPACE/tests/acceptance/next16-app/next.config.mjs" "$CONSUMER_DIR/"
           cp "$GITHUB_WORKSPACE/tests/acceptance/next16-app/proxy.ts" "$CONSUMER_DIR/proxy.ts"

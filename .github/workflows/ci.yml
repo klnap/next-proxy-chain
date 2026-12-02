@@ -67,7 +67,9 @@ jobs:
         env:
           TARBALL_DIR: ${{ runner.temp }}
         run: |
-          npm pack --pack-destination "$TARBALL_DIR" --json > "$TARBALL_DIR/pack.json"
+          # `bun run check` above builds the package from the checked-out source.
+          # Skip prepack here so build logs cannot corrupt npm's JSON output.
+          npm pack --ignore-scripts --pack-destination "$TARBALL_DIR" --json > "$TARBALL_DIR/pack.json"
           TARBALL="$(node -e 'const path = require("node:path"); const output = require(process.argv[1]); const pack = Array.isArray(output) ? output[0] : Object.values(output)[0]; process.stdout.write(path.join(process.env.TARBALL_DIR, pack.filename));' "$TARBALL_DIR/pack.json")"
           echo "path=$TARBALL" >> "$GITHUB_OUTPUT"
           node --input-type=module - "$TARBALL" <<'NODE'

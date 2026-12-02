@@ -186,7 +186,9 @@ describe("published provenance source identity", () => {
       version: expected.version,
       attestationBundles: [
         {
-          dsseEnvelope: { payload: Buffer.from(JSON.stringify(statement)).toString("base64") },
+          bundle: {
+            dsseEnvelope: { payload: Buffer.from(JSON.stringify(statement)).toString("base64") },
+          },
         },
       ],
     };
@@ -219,7 +221,7 @@ describe("published provenance source identity", () => {
       ),
     ).toBe(false);
     const valid = attestation();
-    const payload = valid.attestationBundles[0].dsseEnvelope.payload;
+    const payload = valid.attestationBundles[0].bundle.dsseEnvelope.payload;
     expect(
       hasExpectedGitHubProvenance(
         [{ ...valid, attestationBundles: [{ dsseEnvelope: { payload: `${payload}%%%` } }] }],
@@ -242,7 +244,9 @@ describe("published provenance source identity", () => {
     expect(hasExpectedGitHubProvenance([{ ...valid, version: "4.0.0" }], expected)).toBe(false);
 
     const statement = JSON.parse(
-      Buffer.from(valid.attestationBundles[0].dsseEnvelope.payload, "base64").toString("utf8"),
+      Buffer.from(valid.attestationBundles[0].bundle.dsseEnvelope.payload, "base64").toString(
+        "utf8",
+      ),
     );
     statement.subject.push({
       name: "pkg:npm/attacker@5.0.0",

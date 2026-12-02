@@ -13,7 +13,7 @@ export function hasExpectedGitHubProvenance(
       if (!Array.isArray(verifiedPackage.attestationBundles)) return false;
 
       return verifiedPackage.attestationBundles.some((bundle) => {
-        const payload = bundle?.dsseEnvelope?.payload;
+        const payload = bundle?.bundle?.dsseEnvelope?.payload;
         if (
           typeof payload !== "string" ||
           !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(payload)

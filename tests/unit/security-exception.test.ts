@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { validateSecurityException } from "../../scripts/security-exception";
 
@@ -10,7 +10,10 @@ const rawStderr = read("security/audit-results/5.0.0-bun-audit.stderr");
 const rawExitCode = read("security/audit-results/5.0.0-bun-audit.exit-code");
 const lockRaw = read("bun.lock");
 const packageManifest = JSON.parse(read("package.json"));
-const changesetText = read(".changeset/clear-proxies-compose.md");
+const changesetPath = join(import.meta.dir, "../..", ".changeset/clear-proxies-compose.md");
+const changesetText = existsSync(changesetPath)
+  ? read(".changeset/clear-proxies-compose.md")
+  : undefined;
 const changelogText = read("CHANGELOG.md");
 
 const args = (overrides: Record<string, unknown> = {}) => ({
@@ -39,6 +42,18 @@ const args = (overrides: Record<string, unknown> = {}) => ({
 describe("release-scoped npm/tar security exception", () => {
   it("accepts only the exact approved 5.0.0 baseline", () => {
     expect(validateSecurityException(args())).toHaveLength(19);
+  });
+
+  it("accepts the versioned release after Changesets consumes the Changeset", () => {
+    expect(
+      validateSecurityException(
+        args({
+          packageManifest: { ...packageManifest, version: "5.0.0" },
+          changesetText: undefined,
+          changelogText: `## 5.0.0\n${changelogText}`,
+        }),
+      ),
+    ).toHaveLength(19);
   });
 
   it("rejects any changed audit report, including a new advisory", () => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.0.1
+
+### Patch Changes
+
+- 96a1dcd: Simplify the README and align public examples with native Next.js APIs.
+
 ## 5.0.0
 
 ### Major Changes

@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.0.0
+
+### Major Changes
+
+- 030dac9: Make handlers ordinary `ProxyHandler` functions and move execution configuration into `chain()` entries. Remove the handler definition helper and public handler configuration type, and rename the public handler and context types.
+
 ## 4.0.0
 
 ### Major Changes

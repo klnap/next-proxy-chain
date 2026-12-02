@@ -1,6 +1,6 @@
 {
   "name": "@klnap/next-proxy-chain",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "Composable proxy and middleware for Next.js.",
   "repository": {
     "type": "git",

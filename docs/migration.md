@@ -1,29 +1,43 @@
-# Migration from v4 to v5
+# Upgrade to 5.0.0
 
-This major release removes the definition helper and renames the public handler and context types. Handlers are functions; configure execution in `chain()`.
+When upgrading from 4.x to 5.0.0, replace handler-definition wrappers with ordinary functions and move execution settings into `chain()`. This is a breaking major release.
 
 ## Replace `defineHandler()` with a function and an inline entry
 
 Before:
 
 ```ts
-const auth = defineHandler({
-  name: "auth",
+import { chain, defineHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const addHeader = defineHandler({
+  name: "add-header",
   rules: { include: "/admin/**" },
   timeout: 500,
-  handle: async (request) => authenticate(request),
+  handle: () => {
+    const response = NextResponse.next();
+    response.headers.set("x-example", "enabled");
+    return response;
+  },
 });
 
-export default chain([auth]);
+export default chain([addHeader]);
 ```
 
 After:
 
 ```ts
-const auth: ProxyHandler = async (request) => authenticate(request);
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const addHeader: ProxyHandler = () => {
+  const response = NextResponse.next();
+  response.headers.set("x-example", "enabled");
+  return response;
+};
 
 export default chain([
-  { name: "auth", handle: auth, rules: { include: "/admin/**" }, timeout: 500 },
+  { name: "add-header", handle: addHeader, rules: { include: "/admin/**" }, timeout: 500 },
 ]);
 ```
 

@@ -14,6 +14,9 @@ Use native `NextResponse` and Web APIs for HTTP behavior.
 `ProxyHandler<TContext>` is an executable function. It is not a configuration object:
 
 ```ts
+import type { NextFetchEvent, NextRequest } from "next/server";
+import type { ProxyContext } from "@klnap/next-proxy-chain";
+
 type ProxyHandler<TContext extends object = object> = (
   request: NextRequest,
   event: NextFetchEvent,
@@ -24,18 +27,22 @@ type ProxyHandler<TContext extends object = object> = (
 Functions may declare only the arguments they need. The chain passes Next.js's original event through unchanged and supplies request context as the third argument.
 
 ```ts
-type AppContext = { user?: string };
+import type { ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
 
-export const auth: ProxyHandler<AppContext> = async (request) => {
-  const session = await verifySession(request.cookies.get("session")?.value);
-  if (!session) return NextResponse.redirect(new URL("/login", request.url));
-  return NextResponse.next();
+export const addRequestId: ProxyHandler = (_request, _event, context) => {
+  const response = NextResponse.next();
+  response.headers.set("x-request-id", context.requestId);
+  return response;
 };
 ```
 
 ## `chain()`
 
 ```ts
+import type { NextFetchEvent, NextRequest } from "next/server";
+import type { ChainEntry, ChainOptions } from "@klnap/next-proxy-chain";
+
 chain<TContext extends object = object>(
   entries: readonly ChainEntry<TContext>[],
   options?: ChainOptions<TContext>,
@@ -45,25 +52,27 @@ chain<TContext extends object = object>(
 Entries run sequentially in array order. An entry is either a `ProxyHandler` or a configuration object written directly in the array. Configuration requires a non-empty `name` and a `handle` function. TypeScript infers its options and callbacks from `chain()`:
 
 ```ts
-export default chain<AppContext>([
-  auth,
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const addRequestId: ProxyHandler = (_request, _event, context) => {
+  const response = NextResponse.next();
+  response.headers.set("x-request-id", context.requestId);
+  return response;
+};
+
+export default chain([
   {
-    name: "admin-guard",
-    handle: requireAdmin,
+    name: "api-request-id",
+    handle: addRequestId,
     rules: {
-      include: "/admin/**",
-      exclude: "/admin/login",
-      when: (request, event, context) => {
-        event.waitUntil(Promise.resolve(context.requestId));
-        return request.method === "GET";
-      },
+      include: "/api/**",
+      exclude: "/api/health",
+      when: (request) => request.method === "GET",
     },
     timeout: 500,
     debug: "compact",
-    onError: (error, ruleIndex, request, context) =>
-      new Response(`${String(error)}:${ruleIndex}:${request.url}:${context.requestId}`, {
-        status: 503,
-      }),
+    onError: () => new Response("Temporarily unavailable", { status: 503 }),
   },
 ]);
 ```
@@ -75,12 +84,21 @@ export default chain<AppContext>([
 `ChainEntry<TContext>` is the union accepted by `chain()`. It is useful when an application stores or builds a reusable list of entries:
 
 ```ts
-const entries: ChainEntry<AppContext>[] = [
-  auth,
-  { name: "admin-guard", handle: requireAdmin, rules: { include: "/admin/**" } },
+import { chain, type ChainEntry, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const addRequestId: ProxyHandler = (_request, _event, context) => {
+  const response = NextResponse.next();
+  response.headers.set("x-request-id", context.requestId);
+  return response;
+};
+
+const entries: ChainEntry[] = [
+  addRequestId,
+  { name: "api-request-id", handle: addRequestId, rules: { include: "/api/**" } },
 ];
 
-export default chain<AppContext>(entries);
+export default chain(entries);
 ```
 
 Ordinary usage can keep configured objects inline and does not need to import this type.
@@ -115,9 +133,16 @@ Only Next.js `NextResponse` routing responses are interpreted as continuation or
 `NextResponse.next({ request: { headers } })` replaces the forwarded request-header set. Clone the active request headers when preserving existing values:
 
 ```ts
-const headers = new Headers(request.headers);
-headers.set("x-request-id", context.requestId);
-return NextResponse.next({ request: { headers } });
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const addRequestId: ProxyHandler = (request, _event, context) => {
+  const headers = new Headers(request.headers);
+  headers.set("x-request-id", context.requestId);
+  return NextResponse.next({ request: { headers } });
+};
+
+export default chain([addRequestId]);
 ```
 
 Delete headers from the `Headers` object to remove them downstream. A later entry sees the effective replacement. Request headers remain separate from client-facing response headers.
@@ -129,10 +154,17 @@ The chain does not read request or response bodies to compose headers. Request b
 Mutate the native response:
 
 ```ts
-const response = NextResponse.next();
-response.headers.set("x-content-type-options", "nosniff");
-response.cookies.set("locale", "en");
-return response;
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const addSecurityHeaders: ProxyHandler = () => {
+  const response = NextResponse.next();
+  response.headers.set("x-content-type-options", "nosniff");
+  response.cookies.set("site-preference", "compact", { path: "/", sameSite: "lax" });
+  return response;
+};
+
+export default chain([addSecurityHeaders]);
 ```
 
 Headers and cookies from continuing entries are merged into the final response. `headerMergeStrategy` and `cookieMergeStrategy` default to `"last-write-wins"`; each can also be `"first-write-wins"` or a custom resolver. A resolver may return `null` to remove a header or cookie identity.

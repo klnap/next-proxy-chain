@@ -1,13 +1,13 @@
 import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
 import { NextResponse } from "next/server";
 
-type Context = { localePreference?: "en" | "pl" };
+type Context = { routeGroup?: "api" | "page" };
 
-const readLocalePreference: ProxyHandler<Context> = (request, _event, context) => {
-  context.localePreference = request.cookies.get("locale")?.value === "pl" ? "pl" : "en";
+const classifyRequest: ProxyHandler<Context> = (request, _event, context) => {
+  context.routeGroup = request.nextUrl.pathname.startsWith("/api/") ? "api" : "page";
   const response = NextResponse.next();
-  response.headers.set("x-request-id", context.requestId);
+  response.headers.set("x-route-group", context.routeGroup);
   return response;
 };
 
-export default chain<Context>([readLocalePreference]);
+export default chain<Context>([classifyRequest]);

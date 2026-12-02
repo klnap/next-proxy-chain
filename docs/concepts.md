@@ -6,11 +6,9 @@ Handlers are ordinary Next.js functions. `chain()` chooses their order and any p
 import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
 import { NextResponse } from "next/server";
 
-const audit: ProxyHandler = (request, event) => {
-  event.waitUntil(Promise.resolve(request.nextUrl.pathname));
-  if (request.nextUrl.pathname === "/") {
-    return NextResponse.redirect(new URL("/home", request.url));
-  }
+const rewriteLegacy: ProxyHandler = (request) => {
+  if (request.nextUrl.pathname !== "/legacy") return;
+  return NextResponse.rewrite(new URL("/new", request.url));
 };
 
 const securityHeaders: ProxyHandler = () => {
@@ -19,11 +17,7 @@ const securityHeaders: ProxyHandler = () => {
   return response;
 };
 
-export default chain([
-  securityHeaders,
-  audit,
-  { name: "admin-auth", handle: requireAdmin, rules: { include: "/admin/**" } },
-]);
+export default chain([rewriteLegacy, securityHeaders]);
 ```
 
 ## Execution
@@ -39,15 +33,17 @@ Next.js `config.matcher` is the outer filter: it decides whether the `proxy.ts` 
 Scopes accept path strings, regular expressions, or objects containing a host and/or path. `*` matches one path segment and `**` matches zero or more. An optional asynchronous `when(request, event, context)` predicate runs after scope matching.
 
 ```ts
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const addRequestId: ProxyHandler = (_request, _event, context) => {
+  const response = NextResponse.next();
+  response.headers.set("x-request-id", context.requestId);
+  return response;
+};
+
 export default chain([
-  {
-    name: "admin-auth",
-    handle: requireAdmin,
-    rules: {
-      include: { host: "admin.example.com", path: "/admin/**" },
-      exclude: "/admin/login",
-    },
-  },
+  { name: "api-request-id", handle: addRequestId, rules: { include: "/api/**" } },
 ]);
 ```
 
@@ -67,7 +63,7 @@ Scopes select when a handler runs; they do not prove identity or authorize acces
 
 Continuing responses compose headers and cookies; last-write-wins is the default. Cookie identity includes name, domain, effective path, and partitioned status.
 
-The original `NextFetchEvent` is passed to every handler. `event.waitUntil()` keeps its native Next.js lifecycle semantics; the chain does not wait for that promise before returning the response or make the work durable. Handler timeouts do not supervise `waitUntil()` work.
+The original `NextFetchEvent` is passed to every handler. `event.waitUntil()` retains its native Next.js lifecycle; the chain does not wait for that work or make it durable. Handler timeouts do not supervise it.
 
 ## Context
 

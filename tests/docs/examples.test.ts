@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest } from "next/server";
 import quickStart, { config } from "../../examples/01-quick-start";
@@ -16,19 +16,11 @@ const req = (url: string, init?: { headers?: Record<string, string> }) =>
   new NextRequest(url, init);
 
 describe("documentation examples", () => {
-  it("01 quick start: security header survives a fail-closed login redirect", async () => {
-    const redirected = await quickStart(req("http://localhost/dashboard"), event);
-    expect(redirected.status).toBe(307);
-    expect(redirected.headers.get("location")).toBe("http://localhost/login");
-    expect(redirected.headers.get("x-frame-options")).toBe("DENY");
-
-    const unverified = await quickStart(
-      req("http://localhost/dashboard", { headers: { cookie: "session=abc" } }),
-      event,
-    );
-    expect(unverified.status).toBe(307);
-    expect(unverified.headers.get("location")).toBe("http://localhost/login");
-    expect(unverified.headers.get("x-frame-options")).toBe("DENY");
+  it("01 quick start: composes response headers and request-scoped context", async () => {
+    const response = await quickStart(req("http://localhost/dashboard"), event);
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.get("x-request-id")).toMatch(/^req_[0-9a-f-]{36}$/i);
   });
 
   it("01 quick start: the matcher excludes static assets", () => {
@@ -40,31 +32,28 @@ describe("documentation examples", () => {
     expect(pattern.test("/dashboard")).toBe(true);
   });
 
-  it("02 scoped rules: /api/** covers deep paths, public paths are excluded", async () => {
-    const deep = await scoped(req("http://localhost/api/users/123"), event);
-    expect(deep.status).toBe(401);
-
+  it("02 scoped rules: API keys fail closed and scoped public paths are excluded", async () => {
     const previousApiKey = process.env.INTERNAL_API_KEY;
     try {
       delete process.env.INTERNAL_API_KEY;
-      const withUnconfiguredKey = await scoped(
-        req("http://localhost/api/users/123", { headers: { "x-api-key": "attacker-value" } }),
+      const unconfigured = await scoped(
+        req("http://localhost/api/users/123", { headers: { "x-api-key": "canary" } }),
         event,
       );
-      expect(withUnconfiguredKey.status).toBe(401);
+      expect(unconfigured.status).toBe(401);
 
       process.env.INTERNAL_API_KEY = "test-api-key";
-      const withInvalidKey = await scoped(
-        req("http://localhost/api/users/123", { headers: { "x-api-key": "attacker-value" } }),
+      const invalid = await scoped(
+        req("http://localhost/api/users/123", { headers: { "x-api-key": "wrong-key" } }),
         event,
       );
-      expect(withInvalidKey.status).toBe(401);
+      expect(invalid.status).toBe(401);
 
-      const withValidKey = await scoped(
+      const valid = await scoped(
         req("http://localhost/api/users/123", { headers: { "x-api-key": "test-api-key" } }),
         event,
       );
-      expect(withValidKey.headers.get("x-middleware-next")).toBe("1");
+      expect(valid.headers.get("x-middleware-next")).toBe("1");
     } finally {
       if (previousApiKey === undefined) delete process.env.INTERNAL_API_KEY;
       else process.env.INTERNAL_API_KEY = previousApiKey;
@@ -74,22 +63,14 @@ describe("documentation examples", () => {
     expect(publicPath.headers.get("x-middleware-next")).toBe("1");
   });
 
-  it("02 scoped rules: the admin rule redirects without a verified session, on any host", async () => {
-    const onAdmin = await scoped(
-      req("http://admin.example.com/settings/profile", { headers: { host: "admin.example.com" } }),
-      event,
-    );
-    expect(onAdmin.status).toBe(307);
-
-    const onOther = await scoped(req("http://www.example.com/settings/profile"), event);
-    expect(onOther.status).toBe(307);
+  it("02 scoped rules: paths outside the matcher continue without API credentials", async () => {
+    const onPage = await scoped(req("http://localhost/settings/profile"), event);
+    expect(onPage.headers.get("x-middleware-next")).toBe("1");
   });
 
-  it("03 typed context: generated request id is passed downstream", async () => {
+  it("03 typed context: route group is passed to the downstream request", async () => {
     const res = await typed(req("http://localhost/"), event);
-    const id = res.headers.get("x-middleware-request-x-request-id");
-    expect(id).toBeTruthy();
-    expect(res.headers.get("x-middleware-request-x-request-id")).toBe(id);
+    expect(res.headers.get("x-middleware-request-x-route-group")).toBe("page");
   });
 
   it("04 headers: request and response headers stay separate", async () => {
@@ -98,9 +79,9 @@ describe("documentation examples", () => {
       event,
     );
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.get("x-middleware-request-x-user-tier")).toBe("free");
+    expect(res.headers.get("x-middleware-request-x-request-source")).toBe("proxy");
     expect(res.headers.get("x-middleware-request-cookie")).toBe("session=abc");
-    expect(res.headers.get("x-user-tier")).toBeNull();
+    expect(res.headers.get("x-request-source")).toBeNull();
   });
 
   it("05 redirect and rewrite: redirect stops, rewrite continues into later rules", async () => {
@@ -108,53 +89,45 @@ describe("documentation examples", () => {
     expect(redirect.status).toBe(308);
     expect(redirect.headers.get("location")).toBe("http://localhost/new");
 
-    const rewritten = await redirectRewrite(req("http://localhost/about"), event);
-    expect(rewritten.headers.get("x-middleware-rewrite")).toContain("/pl/about");
-    expect(rewritten.headers.get("content-language")).toBe("pl");
+    const rewritten = await redirectRewrite(req("http://localhost/legacy"), event);
+    expect(rewritten.headers.get("x-middleware-rewrite")).toContain("/new");
+    expect(rewritten.headers.get("x-route-version")).toBe("new");
   });
 
   describe("06 error recovery", () => {
-    const originalFetch = globalThis.fetch;
-    afterAll(() => {
-      globalThis.fetch = originalFetch;
-    });
-
-    it("failing remote lookup returns 503 through onError", async () => {
-      globalThis.fetch = (async () =>
-        new Response("down", { status: 500 })) as unknown as typeof fetch;
+    it("a handler failure returns the configured terminal response", async () => {
       const res = await errorRecovery(req("http://localhost/"), event);
       expect(res.status).toBe(503);
-    });
-
-    it("successful remote lookup continues", async () => {
-      globalThis.fetch = (async () =>
-        new Response("{}", { status: 200 })) as unknown as typeof fetch;
-      const res = await errorRecovery(req("http://localhost/"), event);
-      expect(res.headers.get("x-middleware-next")).toBe("1");
+      expect(await res.text()).toBe("Service unavailable");
     });
   });
 
-  it("07 composing rules: integrations run in the order the app lists them", async () => {
+  it("07 composing rules: ordinary and configured entries run in order", async () => {
     const res = await composed(req("http://localhost/about"), event);
     expect(res.headers.get("x-middleware-next")).toBe("1");
-    expect(res.headers.get("content-language")).toBe("en");
-    expect(res.headers.get("x-middleware-request-x-request-id")).toBeTruthy();
+    expect(res.headers.get("x-request-id")).toMatch(/^req_[0-9a-f-]{36}$/i);
   });
 
-  it("08 native composition: a client cookie does not establish a verified user", async () => {
-    const request = req("http://localhost/dashboard", { headers: { cookie: "user=attacker" } });
-    const nativeEvent: NextFetchEvent = Object.assign({}, event, { waitUntil: () => undefined });
-    const res = await chainNative(request, nativeEvent);
-    expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://localhost/login");
+  it("08 native composition: redirects and terminals remain native responses", async () => {
+    const root = await chainNative(req("http://localhost/"), event);
+    expect(root.status).toBe(307);
+    expect(root.headers.get("location")).toBe("http://localhost/welcome");
+
+    const res = await chainNative(req("http://localhost/maintenance"), event);
+    expect(res.status).toBe(503);
+    expect(await res.text()).toBe("Maintenance");
   });
 
-  it("10 context map: a client cookie does not create an authenticated session", async () => {
-    const res = await contextMap(
-      req("http://localhost/dashboard", { headers: { cookie: "user=attacker" } }),
-      event,
-    );
-    expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://localhost/login");
+  it("08 native composition: ordinary paths continue", async () => {
+    const res = await chainNative(req("http://localhost/about"), event);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("x-request-id")).toMatch(/^req_[0-9a-f-]{36}$/i);
+  });
+
+  it("10 context map: request state is typed and request-scoped", async () => {
+    const api = await contextMap(req("http://localhost/api/items"), event);
+    const page = await contextMap(req("http://localhost/about"), event);
+    expect(api.headers.get("x-route-group")).toBe("api");
+    expect(page.headers.get("x-route-group")).toBe("page");
   });
 });

@@ -59,8 +59,20 @@ type AuditReport = Record<string, Array<Record<string, unknown>>>;
 
 const root = resolve(import.meta.dir, "..");
 const dayMs = 24 * 60 * 60 * 1000;
-const exceptionPath = resolve(root, "security/exceptions/5.0.0.json");
 const sha256 = (value: string | Buffer): string => createHash("sha256").update(value).digest("hex");
+
+const bumpedVersion = (source: string, bump: string): string | undefined => {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(source);
+  if (!match) return undefined;
+  const [, majorText, minorText, patchText] = match;
+  const major = Number(majorText);
+  const minor = Number(minorText);
+  const patch = Number(patchText);
+  if (bump === "major") return `${major + 1}.0.0`;
+  if (bump === "minor") return `${major}.${minor + 1}.0`;
+  if (bump === "patch") return `${major}.${minor}.${patch + 1}`;
+  return undefined;
+};
 
 const readJSON = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;
 
@@ -146,7 +158,8 @@ export const validateSecurityException = (args: {
     exception.package !== "@klnap/next-proxy-chain" ||
     packageManifest.name !== exception.package ||
     ![exception.sourceVersion, exception.releaseVersion].includes(packageManifest.version) ||
-    exception.releaseVersion !== "5.0.0"
+    !/^\d+\.\d+\.\d+$/u.test(exception.releaseVersion) ||
+    !/^\d+\.\d+\.\d+$/u.test(exception.sourceVersion)
   ) {
     throw new Error("The exception package or release scope does not match the candidate");
   }
@@ -173,11 +186,13 @@ export const validateSecurityException = (args: {
     if (
       !changeset ||
       sha256(changeset) !== exception.changeset.sha256 ||
-      exception.changeset.path !== ".changeset/clear-proxies-compose.md" ||
+      !/^\.changeset\/[a-z0-9-]+\.md$/u.test(exception.changeset.path) ||
       exception.changeset.package !== exception.package ||
-      exception.changeset.bump !== "major" ||
+      !bumpedVersion(exception.sourceVersion, exception.changeset.bump) ||
+      bumpedVersion(exception.sourceVersion, exception.changeset.bump) !==
+        exception.releaseVersion ||
       exception.changeset.proposedVersion !== exception.releaseVersion ||
-      !changeset.includes(`"${exception.package}": major`)
+      !changeset.includes(`"${exception.package}": ${exception.changeset.bump}`)
     ) {
       throw new Error("The approved major Changeset is absent or has changed");
     }
@@ -301,6 +316,11 @@ export const validateSecurityException = (args: {
 };
 
 const run = (): void => {
+  const releaseVersion = process.env.SECURITY_EXCEPTION_RELEASE;
+  if (!releaseVersion || !/^\d+\.\d+\.\d+$/u.test(releaseVersion)) {
+    throw new Error("SECURITY_EXCEPTION_RELEASE must name the exact release version");
+  }
+  const exceptionPath = resolve(root, `security/exceptions/${releaseVersion}.json`);
   const exception = readJSON<SecurityException>(exceptionPath);
   const baselinePath = resolve(root, exception.auditBaseline.path);
   const baselineRaw = readFileSync(baselinePath, "utf8");
@@ -356,7 +376,7 @@ const run = (): void => {
   const output = process.env.GITHUB_OUTPUT;
   if (output) writeFileSync(output, `allow-ghsas=${allowGhsa.join(", ")}\n`, { flag: "a" });
   console.log(
-    `Validated the time-limited 5.0.0 exception for ${allowGhsa.length} exact tar advisories; all other audit findings match the reviewed baseline.`,
+    `Validated the time-limited ${releaseVersion} exception for ${allowGhsa.length} exact tar advisories; all other audit findings match the reviewed baseline.`,
   );
 };
 

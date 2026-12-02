@@ -1,7 +1,7 @@
 // Run: bun run bench/diagnostics.bench.ts
 // Set BENCH_TERMINAL_IO=1 to measure real console output separately.
 import { NextRequest, NextResponse } from "next/server";
-import { chain, defineHandler } from "../src/index";
+import { chain } from "../src/index";
 import { formatTrace } from "../src/core/diagnostics/formatter";
 import type { ChainTrace } from "../src/core/diagnostics/types";
 
@@ -9,9 +9,9 @@ const request = new NextRequest("https://example.com/work");
 const event = { waitUntil() {} } as never;
 const iterations = 20_000;
 const handlers = [
-  defineHandler({ name: "security", handle: () => undefined }),
-  defineHandler({ name: "session", handle: () => NextResponse.next() }),
-  defineHandler({ name: "analytics", handle: () => undefined }),
+  { name: "security", handle: () => undefined },
+  { name: "session", handle: () => NextResponse.next() },
+  { name: "analytics", handle: () => undefined },
 ];
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 

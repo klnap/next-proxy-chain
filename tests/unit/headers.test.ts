@@ -90,6 +90,22 @@ describe("headers: cookie parsing and deduplication", () => {
     expect([...map.values()]).toEqual(["foo=plain", "foo=root; Path=/"]);
   });
 
+  it("resolves omitted and invalid Path attributes using the response request URL", () => {
+    const headers = new Headers();
+    headers.append("set-cookie", "sid=old");
+    headers.append("set-cookie", "sid=new; Path=/account");
+
+    const cookies = cookieItemsFromHeaders(headers, "/account/settings");
+    expect([...cookies.values()]).toEqual(["sid=new; Path=/account"]);
+
+    const invalidPath = new Headers();
+    invalidPath.append("set-cookie", "sid=old; Path=relative");
+    invalidPath.append("set-cookie", "sid=new; Path=/account");
+    expect([...cookieItemsFromHeaders(invalidPath, "/account/settings").values()]).toEqual([
+      "sid=new; Path=/account",
+    ]);
+  });
+
   it("domain case-insensitive, path case-sensitive", () => {
     const a = cookieIdentityKey("foo=1; Domain=Example.com; Path=/");
     const b = cookieIdentityKey("foo=2; Domain=example.com; Path=/");
@@ -108,6 +124,19 @@ describe("headers: cookie parsing and deduplication", () => {
     headers.append("set-cookie", "sid=new; Domain=example.com; Path=/");
     expect([...cookieItemsFromHeaders(headers).values()]).toEqual([
       "sid=new; Domain=example.com; Path=/",
+    ]);
+  });
+
+  it("keeps partitioned and unpartitioned cookies distinct", () => {
+    const headers = new Headers();
+    headers.append("set-cookie", "session=partitioned; Path=/; Secure; Partitioned");
+    headers.append("set-cookie", "session=unpartitioned; Path=/; Secure");
+
+    const cookies = cookieItemsFromHeaders(headers);
+    expect(cookies.size).toBe(2);
+    expect([...cookies.values()]).toEqual([
+      "session=partitioned; Path=/; Secure; Partitioned",
+      "session=unpartitioned; Path=/; Secure",
     ]);
   });
 

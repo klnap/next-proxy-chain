@@ -17,7 +17,7 @@
     "paths": {
       "@klnap/next-proxy-chain": ["./src/index.ts"]
     },
-    "types": ["bun-types"]
+    "types": ["bun"]
   },
   "include": ["src/**/*", "tests/**/*", "examples/**/*"],
   "exclude": ["node_modules", "dist", "tests/consumer", "tests/acceptance"]

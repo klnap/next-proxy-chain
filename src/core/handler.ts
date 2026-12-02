@@ -1,11 +1,11 @@
 import type { NextFetchEvent, NextRequest } from "next/server";
-import type { HandlerContext } from "./context";
+import type { ProxyContext } from "./context";
 import { compileScopes } from "./matching";
 import { assertValidTimeout } from "./timeout";
-import type { HandlerConfig, HandlerRule } from "./types";
+import type { ConfiguredHandler, HandlerRule } from "./types";
 
-export function assertHandlerConfig<TContext extends object>(
-  options: HandlerConfig<TContext>,
+function assertConfiguredHandler<TContext extends object>(
+  options: ConfiguredHandler<TContext>,
 ): void {
   if (
     !options ||
@@ -28,14 +28,14 @@ export function assertHandlerConfig<TContext extends object>(
 }
 
 export function toHandlerRule<TContext extends object>(
-  options: HandlerConfig<TContext>,
+  options: ConfiguredHandler<TContext>,
 ): HandlerRule<TContext> {
-  assertHandlerConfig(options);
+  assertConfiguredHandler(options);
   const { handle } = options;
   const include = compileScopes(options.rules?.include);
   const exclude = compileScopes(options.rules?.exclude);
   return {
-    run: (request: NextRequest, context: HandlerContext<TContext>, event: NextFetchEvent) =>
+    run: (request: NextRequest, context: ProxyContext<TContext>, event: NextFetchEvent) =>
       handle(request, event, context),
     name: options.name,
     include,
@@ -49,14 +49,4 @@ export function toHandlerRule<TContext extends object>(
       exclude: options.rules?.exclude,
     },
   };
-}
-
-/**
- * Defines a native-signature handler with optional chain rules and local settings.
- */
-export function defineHandler<TContext extends object = object>(
-  options: HandlerConfig<TContext>,
-): HandlerConfig<TContext> {
-  assertHandlerConfig(options);
-  return options;
 }

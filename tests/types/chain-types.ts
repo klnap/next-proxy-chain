@@ -1,141 +1,90 @@
-import type { NextFetchEvent, NextRequest } from "next/server";
+import type { NextFetchEvent, NextProxy, NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import * as api from "../../src/index";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain } from "../../src/index";
+import type { ChainEntry, ProxyContext, ProxyHandler } from "../../src/index";
 
-// Positive: a native handler needs no annotations; req and event are inferred.
-export const native = composeChain([
-  (req, event) => {
-    const url: string = req.nextUrl.pathname;
-    event.waitUntil(Promise.resolve(url));
-    return NextResponse.next();
+type AppContext = { user?: string; locale?: string };
+
+// Reusable synchronous and asynchronous handlers have native request/event arguments and request context.
+export const intl: ProxyHandler<AppContext> = (req, event, context) => {
+  const pathname: string = req.nextUrl.pathname;
+  event.waitUntil(Promise.resolve(pathname));
+  context.locale = "pl";
+  const requestId: string = context.requestId;
+  return NextResponse.next({ headers: { "x-request-id": requestId } });
+};
+
+export const auth: ProxyHandler<AppContext> = async (req) => {
+  await Promise.resolve(req.nextUrl.pathname);
+  return NextResponse.next();
+};
+
+const nativeNullableProxy: NextProxy = async (_req) => null;
+export const nullableHandler: ProxyHandler<AppContext> = nativeNullableProxy;
+
+const nativeNext = (req: NextRequest, event: NextFetchEvent) => {
+  event.waitUntil(Promise.resolve(req.nextUrl.pathname));
+  return NextResponse.next();
+};
+
+const typedHandler: ProxyHandler<AppContext> = (_req, _event, context) => {
+  const user: string | undefined = context.user;
+  context.user = user ?? "anonymous";
+};
+
+export const configured = chain<AppContext>([
+  nativeNext,
+  intl,
+  {
+    name: "authentication",
+    handle: auth,
+    rules: {
+      include: "/admin/**",
+      exclude: "/admin/login",
+      when: (req, event, context) => {
+        const method: string = req.method;
+        event.waitUntil(Promise.resolve(context.requestId));
+        return method === "GET";
+      },
+    },
+    timeout: 500,
+    debug: "compact",
+    onError: (error, ruleIndex, req, context) => {
+      const message: string = String(error);
+      const index: number = ruleIndex;
+      const path: string = req.nextUrl.pathname;
+      const user: string | undefined = context.user;
+      return new Response(`${index}:${path}:${user}:${message}`, { status: 503 });
+    },
   },
-  async () => undefined,
+  typedHandler,
 ]);
 
-// Positive: string, array, object and RegExp scopes type-check in configured handlers.
-export const scoped = composeChain([
-  { name: "admin", handle: (_req: NextRequest) => undefined, rules: { include: "/admin/**" } },
-  {
-    name: "area",
-    handle: (_req: NextRequest) => undefined,
-    rules: { include: ["/a/**", "/b/**"] },
-  },
-  {
-    name: "private",
-    handle: (_req: NextRequest) => undefined,
-    rules: { exclude: /^\/private(\/.*)?$/ },
-  },
-  {
-    name: "x",
-    handle: (_req: NextRequest) => undefined,
-    rules: { include: "/x/*", exclude: "/x/login" },
-  },
-]);
+const reusableEntries: ChainEntry<AppContext>[] = [intl, { name: "auth", handle: auth }];
+export const reusable = chain<AppContext>(reusableEntries);
 
-// Positive: a typed context rule has optional application state.
-type Ctx = { user: string };
-const withUser = defineHandler<Ctx>({
-  name: "user",
-  handle: (_req, _event, ctx) => {
-    const name: string | undefined = ctx.user;
-    return NextResponse.next({ headers: { "x-user": name ?? "" } });
-  },
-});
-export const typed = composeChain<Ctx>([withUser]);
+type ReservedContext = ProxyContext<AppContext>;
+declare const context: ReservedContext;
+// @ts-expect-error Request metadata is immutable.
+context.requestId = "spoofed";
 
-// Positive: inline and reusable configurations share the same required fields and options.
-export const inline = composeChain<Ctx>([
-  {
-    name: "inline",
-    handle: (_req, _event, ctx) => NextResponse.next(),
-    rules: { include: "/dashboard/**" },
-    timeout: 10,
-    debug: false,
-    onError: () => NextResponse.next(),
-  },
-]);
+// @ts-expect-error The chain rejects incomplete configured entries.
+chain([{ handle: () => undefined }]);
+// @ts-expect-error The chain rejects configured entries without a handler function.
+chain([{ name: "missing-handler" }]);
+// @ts-expect-error Unsupported configuration properties remain rejected.
+chain([{ name: "unsupported", handle: () => undefined, config: { timeout: 1 } }]);
+// @ts-expect-error Invalid handler results are rejected.
+chain([(_req: NextRequest) => "continue"]);
+// @ts-expect-error Invalid predicate return values are rejected.
+chain([{ name: "invalid-when", handle: () => undefined, rules: { when: () => "yes" } }]);
+// @ts-expect-error Invalid recovery return values are rejected.
+chain([{ name: "invalid-recovery", handle: () => undefined, onError: () => "recover" }]);
+// @ts-expect-error Application context requirements must agree with the chain context.
+chain<{ admin: boolean }>([typedHandler]);
 
-// Positive: reusable configurations infer callback arguments, and function and method syntax work.
-const authenticate = async (_request: NextRequest) => new Response("ok");
-export const reusable = defineHandler({
-  name: "reusable",
-  rules: { include: "/dashboard/**" },
-  timeout: 500,
-  debug: true,
-  onError: () => NextResponse.next(),
-  handle: authenticate,
-});
-export const methodSyntax = defineHandler({
-  name: "method",
-  handle(request, _event, context) {
-    const pathname: string = request.nextUrl.pathname;
-    const requestId: string = context.requestId;
-    return pathname ? NextResponse.next() : new Response(requestId);
-  },
-});
-export const inferredAsync = defineHandler({
-  name: "async",
-  handle: async (request) => new Response(request.nextUrl.pathname),
-});
-
-// Negative: configured handlers require a name and handle.
-// @ts-expect-error configured handler needs a name
-composeChain([{ handle: () => undefined }]);
-// @ts-expect-error configured handler needs a handle
-composeChain([{ name: "missing-handle" }]);
-// @ts-expect-error nested handler configuration is not supported
-composeChain([{ name: "nested", handle: () => undefined, config: { timeout: 10 } }]);
-// @ts-expect-error the old configured property is removed
-composeChain([{ name: "old-property", handler: () => undefined }]);
-// @ts-expect-error invalid callback return type
-composeChain([{ name: "bad-return", handle: () => "continue" }]);
-// @ts-expect-error the custom next() export is removed
-api.next();
-// @ts-expect-error helper-specific result types are removed
-type RemovedNextResult = api.NextResult;
-const incompatibleContext = defineHandler<{ user: string }>({
-  name: "user",
-  handle: (_request, _event, context) => {
-    context.user = "ada";
-  },
-});
-// @ts-expect-error configured handler context must match the chain context
-composeChain<{ admin: boolean }>([incompatibleContext]);
-// @ts-expect-error function-valued handle remains contravariant in its custom context
-const incompatibleHandlerConfig: api.HandlerConfig<{ admin: boolean }> = incompatibleContext;
-void incompatibleHandlerConfig;
-// @ts-expect-error tuple entries are removed
-composeChain([[(_req: NextRequest) => undefined, "/admin/**"]]);
-
-// Negative: unknown option.
-// @ts-expect-error unknown option
-export const badOption = composeChain([(_req: NextRequest) => undefined], { notAnOption: true });
-
-// Negative: scope is neither a path, a list, nor an object.
-// @ts-expect-error scope must be a path matcher or an object
-export const badScope = composeChain([[(_req: NextRequest) => undefined, 42]]);
-
-// Negative: a handler must return a Response, NextResponse.next(), or undefined.
-// @ts-expect-error string is not a valid proxy result
-export const badReturn = composeChain([(_req: NextRequest, _event: NextFetchEvent) => "continue"]);
-
-// Positive: a native handler receives the typed context as its third argument.
-export const nativeWithContext = composeChain<Ctx>([
-  (_req, _event, ctx) => {
-    const user: string | undefined = ctx.user;
-    return NextResponse.next({ headers: { "x-user": user ?? "" } });
-  },
-]);
-
-void nativeWithContext;
+void configured;
 void reusable;
-void methodSyntax;
-void inferredAsync;
-void native;
-void scoped;
-void typed;
-void inline;
-void badOption;
-void badScope;
-void badReturn;
+void nullableHandler;
+void api;

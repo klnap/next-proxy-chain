@@ -1,6 +1,6 @@
 # Security
 
-`@klnap/next-proxy-chain` organizes code that runs in Proxy or Middleware. It does not decide what is allowed. Your rules decide that. This page separates package guarantees from application responsibilities.
+`@klnap/next-proxy-chain` composes code that runs in Next.js Proxy. It does not authenticate users or authorize requests. Per-handler rules select where a handler runs; application code must verify identity and permissions.
 
 ## Trust boundaries
 
@@ -13,13 +13,18 @@
 The package runs your authentication check; it does not perform one. A present cookie does not prove a session. Verify the session or token in trusted server code:
 
 ```ts
-const requireSession = defineHandler({
-  name: "require-session",
-  handle: async (request) => {
-    const session = await verifySession(request.cookies.get("session")?.value);
-    if (!session) return NextResponse.redirect(new URL("/login", request.url));
-  },
-});
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const requireSession: ProxyHandler = async (request) => {
+  const session = await verifySession(request.cookies.get("session")?.value);
+  if (!session) return NextResponse.redirect(new URL("/login", request.url));
+  return NextResponse.next();
+};
+
+export default chain([
+  { name: "require-session", handle: requireSession, rules: { include: "/dashboard/**" } },
+]);
 ```
 
 `verifySession` is application-owned. Proxy runs before the route, so route handlers must still authorize access to returned data.
@@ -53,6 +58,8 @@ The `host` header comes from the client or a proxy and is not trusted by default
 
 There is no package-level header allowlist or blocklist. Handler code chooses which headers to forward. Validate any client-controlled value before using it for identity, authorization, host routing, or rewrite decisions. A forwarded header is not trusted merely because Proxy set it; clients may reach a route directly.
 
+External rewrites follow native Next.js forwarding behavior. In the verified Next.js 16.4.6 production fixture, the external destination received explicitly forwarded request headers and Proxy response headers as destination request headers. The chain matched a native Proxy for synthetic `Authorization`, `Cookie`, API-key, replacement, and deletion canaries. Treat an external rewrite host as a recipient of those values, and delete credentials from the outgoing request override when the destination must not receive them. The chain does not impose an external-host credential policy.
+
 Request overrides remain separate from outgoing response headers. The package reads Next.js's override metadata to reconstruct the request for later handlers. It strips Next.js routing metadata from terminal responses, including error-recovered responses, so transport instructions are not forwarded as ordinary response headers.
 
 ## Rewrites
@@ -63,7 +70,7 @@ Handlers may use native `NextResponse.rewrite()` for internal or external destin
 
 - Headers from continuing handlers merge onto the final response. `last-write-wins` is the default.
 - Cookies use name, domain, and path identity. A later cookie with the same identity replaces an earlier one by default.
-- Next.js routing headers are stripped from terminal responses. Native `NextResponse.next()` and `NextResponse.rewrite()` metadata is interpreted only as routing behavior, not copied to the client as ordinary response headers.
+- Next.js routing headers are stripped from terminal and recovery responses. For valid native `NextResponse.next()` and `NextResponse.rewrite()` results, the chain preserves the control metadata Next.js needs; Next.js may consume, transform, or expose framework headers at its HTTP boundary. The package does not treat client-supplied control-looking headers as trusted routing instructions.
 
 ## Diagnostics and privacy
 
@@ -98,6 +105,7 @@ Each request gets isolated context. Built-in request metadata is immutable; appl
 ## Next.js version notes
 
 - Next.js 16 uses `proxy.ts` and the Node.js runtime by default. Proxy does not accept a `runtime` setting.
+- Runtime acceptance was executed with Next.js 16.0.11 on Node.js 20.20.2 and 16.4.6 on Node.js 26.13.1. Browser RSC, Server Action, cookie, and `waitUntil()` scenarios were executed with Chromium 159.0.8154.6 on Next.js 16.4.6. Node.js 20.9 and other Next.js runtimes were not tested. Use a security-patched Next.js release.
 - `config.matcher` decides which paths reach Proxy or Middleware. Handler scopes cannot widen that set.
 
 ## Reporting a vulnerability

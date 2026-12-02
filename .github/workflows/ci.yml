@@ -32,16 +32,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        if: github.event_name == 'pull_request'
-        with:
-          fail-on-severity: high
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
 
       - run: bun install --frozen-lockfile
+
+      - name: Validate release-scoped security exception
+        id: security_exception
+        env:
+          SECURITY_EXCEPTION_RELEASE: 5.0.0
+        run: bun scripts/security-exception.ts
+
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fail-on-severity: high
+          allow-ghsas: ${{ steps.security_exception.outputs.allow-ghsas }}
 
       - run: bun run check
 
@@ -60,7 +67,9 @@ jobs:
         env:
           TARBALL_DIR: ${{ runner.temp }}
         run: |
-          npm pack --pack-destination "$TARBALL_DIR" --json > "$TARBALL_DIR/pack.json"
+          # `bun run check` above builds the package from the checked-out source.
+          # Skip prepack here so build logs cannot corrupt npm's JSON output.
+          npm pack --ignore-scripts --pack-destination "$TARBALL_DIR" --json > "$TARBALL_DIR/pack.json"
           TARBALL="$(node -e 'const path = require("node:path"); const output = require(process.argv[1]); const pack = Array.isArray(output) ? output[0] : Object.values(output)[0]; process.stdout.write(path.join(process.env.TARBALL_DIR, pack.filename));' "$TARBALL_DIR/pack.json")"
           echo "path=$TARBALL" >> "$GITHUB_OUTPUT"
           node --input-type=module - "$TARBALL" <<'NODE'
@@ -70,14 +79,14 @@ jobs:
           const allowed = new Set([
             "package/package.json", "package/README.md", "package/CHANGELOG.md", "package/LICENSE",
             "package/llms.txt", "package/docs/api.md", "package/docs/concepts.md", "package/docs/guides.md",
-            "package/docs/security.md",
+            "package/docs/security.md", "package/docs/migration.md",
             "package/dist/index.cjs", "package/dist/index.d.cts", "package/dist/index.d.ts", "package/dist/index.js",
           ]);
           if (files.some((file) => !allowed.has(file))) throw new Error(`Unexpected tarball file: ${files.find((file) => !allowed.has(file))}`);
           for (const file of [
             "package/dist/index.cjs", "package/dist/index.d.cts", "package/dist/index.d.ts", "package/dist/index.js",
             "package/llms.txt", "package/docs/api.md", "package/docs/concepts.md", "package/docs/guides.md",
-            "package/docs/security.md",
+            "package/docs/security.md", "package/docs/migration.md",
           ]) {
             if (!files.includes(file)) throw new Error(`Missing tarball file: ${file}`);
           }
@@ -99,6 +108,10 @@ jobs:
           cd "$CONSUMER_DIR"
           bun consumer.mjs
           node consumer.cjs
+          # The isolated CJS consumer was already type-checked and executed above.
+          # Next.js applies `module: preserve`, which is incompatible with a `.cts`
+          # fixture in the same project, so remove that fixture before its app build.
+          node -e 'require("node:fs").unlinkSync("consumer.cts")'
           cp -R "$GITHUB_WORKSPACE/tests/acceptance/next16-app/app" "$CONSUMER_DIR/"
           cp "$GITHUB_WORKSPACE/tests/acceptance/next16-app/next.config.mjs" "$CONSUMER_DIR/"
           cp "$GITHUB_WORKSPACE/tests/acceptance/next16-app/proxy.ts" "$CONSUMER_DIR/proxy.ts"
@@ -106,10 +119,10 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20.0.0
+          node-version: 20.9.0
           package-manager-cache: false
 
-      - name: Test the tarball on minimum supported Node.js
+      - name: Test the tarball on minimum supported Node.js 20.9
         working-directory: ${{ runner.temp }}/consumer
         run: node consumer.cjs
 
@@ -153,7 +166,10 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun audit --audit-level=high
+      - name: Enforce security audit and release-scoped exception
+        env:
+          SECURITY_EXCEPTION_RELEASE: 5.0.0
+        run: bun scripts/security-exception.ts
       - uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
         with:
           advanced-security: false

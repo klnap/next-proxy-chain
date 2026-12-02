@@ -1,24 +1,25 @@
+import type { ChainEntry } from "../../src/index";
 import { nextWithResponseHeaders } from "../helpers/native-response";
 import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain as composeChain } from "../../src/index";
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const fakeEvent = {} as NextFetchEvent;
 
 describe("onError recovery semantics", () => {
   it("treats NextResponse.next() from a rule-level onError as continuation", async () => {
-    const boom = defineHandler({
+    const boom: ChainEntry = {
       name: "boom",
       handle: () => {
         throw new Error("upstream down");
       },
-    });
-    const auth = defineHandler({
+    };
+    const auth: ChainEntry = {
       name: "auth",
       handle: () => new Response("denied", { status: 403 }),
-    });
+    };
     const handler = composeChain([boom, auth], {
       logger: silent,
       onError: () => NextResponse.next(),
@@ -29,16 +30,16 @@ describe("onError recovery semantics", () => {
   });
 
   it("still stops on a terminal Response from onError", async () => {
-    const boom = defineHandler({
+    const boom: ChainEntry = {
       name: "boom",
       handle: () => {
         throw new Error("upstream down");
       },
-    });
-    const auth = defineHandler({
+    };
+    const auth: ChainEntry = {
       name: "auth",
       handle: () => new Response("unreachable", { status: 200 }),
-    });
+    };
     const handler = composeChain([boom, auth], {
       logger: silent,
       onError: () => new Response("blocked", { status: 503 }),
@@ -49,7 +50,7 @@ describe("onError recovery semantics", () => {
   });
 
   it("strips Next.js request-override headers from a terminal rule Response", async () => {
-    const stop = defineHandler({
+    const stop: ChainEntry = {
       name: "stop",
       handle: () =>
         new Response(null, {
@@ -60,7 +61,7 @@ describe("onError recovery semantics", () => {
             "x-middleware-request-cookie": "session=evil",
           },
         }),
-    });
+    };
     const handler = composeChain([stop], { logger: silent });
 
     const res = await handler(new NextRequest("http://localhost/x"), fakeEvent);
@@ -70,19 +71,19 @@ describe("onError recovery semantics", () => {
   });
 
   it("merges earlier rule headers and cookies into an engine-level onError Response", async () => {
-    const setHeaders = defineHandler({
+    const setHeaders: ChainEntry = {
       name: "headers",
       handle: () =>
         nextWithResponseHeaders({ "x-csp": "default-src 'self'", "set-cookie": "sid=1; Path=/" }),
-    });
-    const badRewrite = defineHandler({
+    };
+    const badRewrite: ChainEntry = {
       name: "bad-rewrite",
       handle: () =>
         new Response(null, {
           status: 200,
           headers: { "x-middleware-rewrite": "http://[::bad" },
         }),
-    });
+    };
     const handler = composeChain([setHeaders, badRewrite], {
       logger: silent,
       onError: () => new Response("recovered", { status: 503 }),
@@ -95,14 +96,14 @@ describe("onError recovery semantics", () => {
 
   it("fails closed when an engine-level onError returns NextResponse.next()", async () => {
     // Continues with an invalid rewrite target, so the failure happens after all rules ran.
-    const badRewrite = defineHandler({
+    const badRewrite: ChainEntry = {
       name: "bad-rewrite",
       handle: () => {
         const res = NextResponse.rewrite(new URL("http://localhost/ok"));
         res.headers.set("x-middleware-rewrite", "http://[::bad");
         return res;
       },
-    });
+    };
     // No later rule may stop the chain, so the final rewrite is the failing step.
     const handler = composeChain([badRewrite], {
       logger: silent,
@@ -114,12 +115,12 @@ describe("onError recovery semantics", () => {
   });
 
   it("strips routing override headers from an onError-recovered Response", async () => {
-    const boom = defineHandler({
+    const boom: ChainEntry = {
       name: "boom",
       handle: () => {
         throw new Error("upstream down");
       },
-    });
+    };
     const handler = composeChain([boom], {
       logger: silent,
       onError: () =>
@@ -139,18 +140,18 @@ describe("onError recovery semantics", () => {
   });
 
   it("does not honor x-middleware-rewrite from a relayed plain Response", async () => {
-    const upstream = defineHandler({
+    const upstream: ChainEntry = {
       name: "upstream",
       handle: () =>
         new Response("upstream body", {
           status: 200,
           headers: { "x-middleware-rewrite": "/internal/admin" },
         }),
-    });
-    const auth = defineHandler({
+    };
+    const auth: ChainEntry = {
       name: "auth",
       handle: () => new Response("denied", { status: 403 }),
-    });
+    };
     const handler = composeChain([upstream, auth], { logger: silent });
 
     const res = await handler(new NextRequest("http://localhost/x"), fakeEvent);
@@ -160,11 +161,11 @@ describe("onError recovery semantics", () => {
   });
 
   it("reports a malformed rule return with that rule index, not -1", async () => {
-    const malformed = defineHandler({ name: "malformed", handle: () => "continue" as never });
-    const auth = defineHandler({
+    const malformed: ChainEntry = { name: "malformed", handle: () => "continue" as never };
+    const auth: ChainEntry = {
       name: "auth",
       handle: () => new Response("denied", { status: 403 }),
-    });
+    };
     const seen: number[] = [];
     const handler = composeChain([malformed, auth], {
       logger: silent,

@@ -1,6 +1,7 @@
 /graphify-out/
 node_modules/
 dist/
+.dist-development/
 coverage/
 *.tsbuildinfo
 *.log
@@ -12,3 +13,8 @@ coverage/
 tests/acceptance/**/.next/
 tests/acceptance/**/next-env.d.ts
 tests/acceptance/**/tsconfig.json
+
+# Local playground output
+example/next/.next/
+example/next/.env.local
+!example/next/.env.example

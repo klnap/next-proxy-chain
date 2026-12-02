@@ -1,7 +1,8 @@
+import type { ChainEntry } from "../../src/index";
 import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
-import { chain, defineHandler } from "../../src/index";
+import { chain } from "../../src/index";
 
 // Invariant: a response handed to Next.js as terminal must not keep routing control headers.
 // Next.js applies x-middleware-rewrite regardless of the HTTP status, so a 403 rewrite routes.
@@ -23,34 +24,34 @@ type Factory = () => NextResponse | Response | undefined;
 
 /** Later handler: proves whether routing continued past the outcome under test. */
 function trailing(ran: { value: boolean }) {
-  return defineHandler({
+  return {
     name: "after",
     handle: () => {
       ran.value = true;
       return new Response("after", { status: 418 });
     },
-  });
+  };
 }
 
 async function run(kind: Kind, make: Factory, prior?: NextResponse): Promise<Outcome> {
   const ran = { value: false };
-  const priorHandler = prior ? defineHandler({ name: "prior", handle: () => prior }) : undefined;
+  const priorHandler = prior ? { name: "prior", handle: () => prior } : undefined;
   const pre = priorHandler ? [priorHandler] : [];
   const req = () => new NextRequest("http://localhost/source");
 
   if (kind === "ordinary-return") {
-    const handler = chain([...pre, defineHandler({ name: "ret", handle: make }), trailing(ran)], {
+    const handler = chain([...pre, { name: "ret", handle: make }, trailing(ran)], {
       logger: silent,
     });
     return { res: (await handler(req(), fakeEvent)) as Response, ran: ran.value };
   }
   if (kind === "ordinary-error") {
-    const boom = defineHandler({
+    const boom: ChainEntry = {
       name: "boom",
       handle: () => {
         throw new Error("upstream down");
       },
-    });
+    };
     const handler = chain([...pre, boom, trailing(ran)], {
       logger: silent,
       onError: () => make(),
@@ -58,18 +59,18 @@ async function run(kind: Kind, make: Factory, prior?: NextResponse): Promise<Out
     return { res: (await handler(req(), fakeEvent)) as Response, ran: ran.value };
   }
   if (kind === "timeout") {
-    const slow = defineHandler({
+    const slow: ChainEntry = {
       name: "slow",
       timeout: 5,
       handle: () => new Promise<never>(() => {}),
       onError: () => make(),
-    });
+    };
     const handler = chain([...pre, slow, trailing(ran)], { logger: silent });
     return { res: (await handler(req(), fakeEvent)) as Response, ran: ran.value };
   }
   if (kind === "cancellation") {
     const controller = new AbortController();
-    const slow = defineHandler({
+    const slow: ChainEntry = {
       name: "slow",
       handle: async () => {
         controller.abort();
@@ -77,16 +78,16 @@ async function run(kind: Kind, make: Factory, prior?: NextResponse): Promise<Out
         return undefined;
       },
       onError: () => make(),
-    });
+    };
     const handler = chain([...pre, slow, trailing(ran)], { logger: silent });
     const cancelled = new NextRequest("http://localhost/source", { signal: controller.signal });
     return { res: (await handler(cancelled, fakeEvent)) as Response, ran: ran.value };
   }
   // engine: a malformed rewrite header makes the final NextResponse.rewrite URL parse throw.
-  const bad = defineHandler({
+  const bad: ChainEntry = {
     name: "bad-rewrite",
     handle: () => new NextResponse(null, { headers: { "x-middleware-rewrite": "http://[bad" } }),
-  });
+  };
   // The malformed rewrite is the last handler: the engine error surfaces at finalization.
   const handler = chain([...pre, bad], { logger: silent, onError: () => make() });
   return { res: (await handler(req(), fakeEvent)) as Response, ran: ran.value };
@@ -188,7 +189,7 @@ describe("terminal responses never carry routing control headers", () => {
   it("strips Next.js redirect and refresh controls from terminal responses", async () => {
     const handler = chain(
       [
-        defineHandler({
+        {
           name: "terminal",
           handle: () =>
             new Response("blocked", {
@@ -198,7 +199,7 @@ describe("terminal responses never carry routing control headers", () => {
                 "x-middleware-refresh": "1",
               },
             }),
-        }),
+        },
       ],
       { logger: silent },
     );

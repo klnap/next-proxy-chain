@@ -11,9 +11,14 @@ import {
   toStatelessRegExp,
 } from "../../src/core/matching";
 
+function present<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Expected the matcher to compile.");
+  return value;
+}
+
 describe("Scope Matching & Host Normalization", () => {
   it("matches path-only scopes across any hostname", () => {
-    const include = compileScopes(path("/admin/*"))!;
+    const include = present(compileScopes(path("/admin/*")));
     const rule = toRule({ run: () => undefined, include });
     expect(ruleMatches("/admin/users", "shop.localhost", rule)).toBe(true);
     expect(ruleMatches("/admin/settings", "museum.localhost", rule)).toBe(true);
@@ -21,10 +26,9 @@ describe("Scope Matching & Host Normalization", () => {
   });
 
   it("evaluates host and path combinations with OR widening", () => {
-    const include = compileScopes([
-      path("/health"),
-      { host: "shop.localhost", path: "/checkout/*" },
-    ])!;
+    const include = present(
+      compileScopes([path("/health"), { host: "shop.localhost", path: "/checkout/*" }]),
+    );
     const rule = toRule({ run: () => undefined, include });
     expect(ruleMatches("/health", "museum.localhost", rule)).toBe(true);
     expect(ruleMatches("/checkout/cart", "shop.localhost", rule)).toBe(true);
@@ -32,7 +36,7 @@ describe("Scope Matching & Host Normalization", () => {
   });
 
   it("evaluates host-only scopes across any pathname", () => {
-    const include = compileScopes({ host: "shop.localhost" })!;
+    const include = present(compileScopes({ host: "shop.localhost" }));
     const rule = toRule({ run: () => undefined, include });
     expect(ruleMatches("/any/route", "shop.localhost", rule)).toBe(true);
     expect(ruleMatches("/any/route", "app.localhost", rule)).toBe(false);
@@ -49,22 +53,22 @@ describe("Scope Matching & Host Normalization", () => {
   });
 
   it("throws an error when include and exclude define identical scopes", () => {
-    const scope = compileScopes(path("/admin"))!;
+    const scope = present(compileScopes(path("/admin")));
     expect(() => assertIncludeExcludeNoOverlap(scope, scope, "authRule")).toThrow(
       /identical scope/,
     );
   });
 
   it("matches exact host strings and arrays of host patterns", () => {
-    expect(host("shop.localhost")[0]!.test("shop.localhost")).toBe(true);
+    expect(present(host("shop.localhost")[0]).test("shop.localhost")).toBe(true);
     expect(host(["shop.localhost", "app.localhost"]).some((re) => re.test("app.localhost"))).toBe(
       true,
     );
-    expect(host("shop.localhost")[0]!.test("other.localhost")).toBe(false);
+    expect(present(host("shop.localhost")[0]).test("other.localhost")).toBe(false);
   });
 
   it("matches `*.example.com` as a single DNS label wildcard", () => {
-    const re = host("*.example.com")[0]!;
+    const re = present(host("*.example.com")[0]);
     expect(re.test("foo.example.com")).toBe(true);
     expect(re.test("bar.example.com")).toBe(true);
     expect(re.test("example.com")).toBe(false);
@@ -87,7 +91,7 @@ describe("Scope Matching & Host Normalization", () => {
   });
 
   it("runs raw RegExp scopes through path() so anchors apply", () => {
-    const include = compileScopes(/^\/exact$/)!;
+    const include = present(compileScopes(/^\/exact$/));
     const rule = toRule({ run: () => undefined, include });
     expect(ruleMatches("/exact", null, rule)).toBe(true);
     expect(ruleMatches("/exact/no", null, rule)).toBe(false);

@@ -1,14 +1,12 @@
 export type { ChainEntry } from "./core/chain";
 export { chain } from "./core/chain";
-export { defineHandler } from "./core/handler";
-export type { HandlerContext, RequestMetadata } from "./core/context";
+export type { ProxyContext, RequestMetadata } from "./core/context";
 export type {
   ChainLogger,
   ChainOptions,
-  HandlerConfig,
   HostMatcher,
   MergeStrategy,
-  NativeProxy,
+  ProxyHandler,
   OnErrorHandler,
   OnErrorResult,
   PathMatcher,

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import * as api from "@klnap/next-proxy-chain";
 import { NextRequest, NextResponse } from "next/server.js";
 
-assert.deepEqual(Object.keys(api).sort(), ["chain", "defineHandler"]);
+assert.deepEqual(Object.keys(api).sort(), ["chain"]);
 assert.equal("defineProxy" in api, false);
 assert.equal("proxyChain" in api, false);
 
 const proxy = api.chain([
-  api.defineHandler({
+  {
     name: "release-check",
     handle: (request) => {
       if (request.nextUrl.pathname !== "/release-check") {
@@ -17,7 +17,7 @@ const proxy = api.chain([
       response.headers.set("x-package-check", "native");
       return response;
     },
-  }),
+  },
 ]);
 const response = await proxy(new NextRequest("https://example.com/release-check"), {
   waitUntil() {},
@@ -29,7 +29,7 @@ assert.equal(response.headers.get("x-package-check"), "native");
 let requestId;
 let signal;
 const contextProxy = api.chain([
-  api.defineHandler({
+  {
     name: "request-context",
     handle: (_request, _event, context) => {
       requestId = context.requestId;
@@ -39,7 +39,7 @@ const contextProxy = api.chain([
       response.headers.set("x-original-path", context.originalPathname);
       return response;
     },
-  }),
+  },
 ]);
 const contextResponse = await contextProxy(
   new NextRequest("https://example.com/context?private=1", {
@@ -48,6 +48,22 @@ const contextResponse = await contextProxy(
   { waitUntil() {} },
 );
 assert.match(requestId, /^req_[0-9a-f-]{36}$/i);
+
+const nullableProxy = api.chain([
+  { name: "nullable", handle: () => null },
+  {
+    name: "after-null",
+    handle: () => {
+      const response = NextResponse.next();
+      response.headers.set("x-null-continued", "true");
+      return response;
+    },
+  },
+]);
+const nullableResponse = await nullableProxy(new NextRequest("https://example.com/null"), {
+  waitUntil() {},
+});
+assert.equal(nullableResponse.headers.get("x-null-continued"), "true");
 assert.equal(contextResponse.headers.get("x-package-request-id"), requestId);
 assert.equal(contextResponse.headers.get("x-original-path"), "/context");
 assert.equal(contextResponse.headers.get("x-request-id"), null);

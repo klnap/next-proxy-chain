@@ -1,7 +1,7 @@
 import type { NextFetchEvent } from "next/server";
 import { NextRequest, NextResponse } from "next/server.js";
 
-import { createApplicationState, createHandlerContext, createRequestMetadata } from "./context";
+import { createApplicationState, createProxyContext, createRequestMetadata } from "./context";
 import { cookieItemsFromHeaders, headersDiffer, responseHeaderItems } from "./headers";
 import {
   assertNextRequestHeaderOverridesSupported,
@@ -141,7 +141,8 @@ function safeLogger(logger: ChainLogger): ChainLogger {
   };
 }
 
-type RuleRaw = NextResponse | Response | undefined | void;
+// biome-ignore lint/suspicious/noConfusingVoidType: Native handlers may return null or void to continue implicitly.
+type RuleRaw = NextResponse | Response | null | void;
 
 /**
  * Timeout, cancellation, and engine recovery must end routing. A continuation or successful
@@ -164,7 +165,7 @@ type RecoveredRule = {
   details: HandlerTrace["details"];
 };
 
-type ProxyHandler = (req: NextRequest, event: NextFetchEvent) => Promise<NextResponse | Response>;
+type ComposedProxy = (req: NextRequest, event: NextFetchEvent) => Promise<NextResponse | Response>;
 
 function resolveConfig<TContext extends object>(
   overrides: ChainOptions<TContext>,
@@ -191,7 +192,7 @@ function resolveConfig<TContext extends object>(
 export function executeChain<TContext extends object = object>(
   options: ChainOptions<TContext>,
   entries: HandlerRule<TContext>[],
-): ProxyHandler {
+): ComposedProxy {
   const config = resolveConfig(options);
 
   const rules = entries.map(toRule);
@@ -212,9 +213,11 @@ export function executeChain<TContext extends object = object>(
 
   assertNextRequestHeaderOverridesSupported(strictOverrideCheck);
 
-  for (let i = 0; i < rules.length; i++) {
-    assertIncludeExcludeNoOverlap(rules[i]!.include, rules[i]!.exclude, ruleLabel(rules[i]!, i));
-    assertValidTimeout(rules[i]!.timeout);
+  let index = 0;
+  for (const rule of rules) {
+    assertIncludeExcludeNoOverlap(rule.include, rule.exclude, ruleLabel(rule, index));
+    assertValidTimeout(rule.timeout);
+    index++;
   }
 
   return async function proxy(req: NextRequest, event: NextFetchEvent) {
@@ -230,11 +233,15 @@ export function executeChain<TContext extends object = object>(
       forcedOutcome?: ChainOutcome,
     ): NextResponse | Response => {
       if (!diagnostics) return response;
-      for (let i = nextHandlerIndex; i < rules.length; i++) {
-        diagnostics.push({
-          name: safeDiagnosticText(ruleLabel(rules[i]!, i), 64),
-          outcome: "not-reached",
-        });
+      let i = 0;
+      for (const rule of rules) {
+        if (i >= nextHandlerIndex) {
+          diagnostics.push({
+            name: safeDiagnosticText(ruleLabel(rule, i), 64),
+            outcome: "not-reached",
+          });
+        }
+        i++;
       }
       const trace: ChainTrace = {
         requestId,
@@ -290,7 +297,7 @@ export function executeChain<TContext extends object = object>(
     };
 
     const contextFor = (signal: AbortSignal) =>
-      createHandlerContext<TContext>(metadata, applicationState, signal);
+      createProxyContext<TContext>(metadata, applicationState, signal);
 
     let currentReq = req;
     let pendingRequestOverrides: Headers | null = null;
@@ -362,6 +369,7 @@ export function executeChain<TContext extends object = object>(
     const recoverRuleError = async (
       err: unknown,
       i: number,
+      rule: HandlerRule<TContext>,
       label: string,
       req: NextRequest,
       durationMs: number,
@@ -371,10 +379,10 @@ export function executeChain<TContext extends object = object>(
     > => {
       const timeoutError = err instanceof RuleTimeoutError;
       const requestCancelled = err instanceof RequestCancellationError;
-      const errorHandler = rules[i]!.onError ?? config.onError;
-      const errorPolicy = rules[i]!.onError ? "handler" : "chain";
+      const errorHandler = rule.onError ?? config.onError;
+      const errorPolicy = rule.onError ? "handler" : "chain";
       const diagnosticPhase = phase === "before-handler" ? "handler" : phase;
-      const details = handlerDetails(rules[i]!, timeout, "matched", "matched", "not-matched");
+      const details = handlerDetails(rule, timeout, "matched", "matched", "not-matched");
 
       const stopFailure = (
         policy: "none" | "handler" | "chain",
@@ -452,7 +460,7 @@ export function executeChain<TContext extends object = object>(
             cookieWrites.push({
               ruleIndex: i,
               ruleName: label,
-              items: cookieItemsFromHeaders(response.headers),
+              items: cookieItemsFromHeaders(response.headers, metadata.originalPathname),
             });
             diagnostics?.push({
               name: safeDiagnosticText(label, 64),
@@ -534,7 +542,7 @@ export function executeChain<TContext extends object = object>(
         cookieWrites.push({
           ruleIndex: i,
           ruleName: label,
-          items: cookieItemsFromHeaders(response.headers),
+          items: cookieItemsFromHeaders(response.headers, metadata.originalPathname),
         });
         diagnostics?.push({
           name: safeDiagnosticText(label, 64),
@@ -570,14 +578,16 @@ export function executeChain<TContext extends object = object>(
     };
 
     try {
-      for (let i = 0; i < rules.length; i++) {
-        const rule = rules[i]!;
+      let i = -1;
+      for (const rule of rules) {
+        i++;
         const label = ruleLabel(rule, i);
         nextHandlerIndex = i;
         if (req.signal.aborted) {
           const cancelled = await recoverRuleError(
             new RequestCancellationError(),
             i,
+            rule,
             label,
             materializeRequest(),
             0,
@@ -663,6 +673,7 @@ export function executeChain<TContext extends object = object>(
           const recovered = await recoverRuleError(
             err,
             i,
+            rule,
             label,
             activeReq,
             monotonicNow() - executionStartedAt,
@@ -674,17 +685,25 @@ export function executeChain<TContext extends object = object>(
         }
 
         let raw = result.raw;
-        let duration = monotonicNow() - executionStartedAt;
+        const duration = monotonicNow() - executionStartedAt;
         // A malformed return value is attributed to this rule, like a thrown error.
         let outcome: ResolvedOutcome;
         try {
-          outcome = resolveRuleResult(raw);
+          outcome = resolveRuleResult(raw, metadata.originalPathname);
         } catch (err) {
-          const recovered = await recoverRuleError(err, i, label, activeReq, duration, "result");
+          const recovered = await recoverRuleError(
+            err,
+            i,
+            rule,
+            label,
+            activeReq,
+            duration,
+            "result",
+          );
           if ("response" in recovered) return recovered.response;
           raw = recovered.raw;
           recoveredRule = recovered.recovered;
-          outcome = resolveRuleResult(raw);
+          outcome = resolveRuleResult(raw, metadata.originalPathname);
         }
 
         if (outcome.kind === "continue") {
@@ -755,7 +774,7 @@ export function executeChain<TContext extends object = object>(
         cookieWrites.push({
           ruleIndex: i,
           ruleName: label,
-          items: cookieItemsFromHeaders(response.headers),
+          items: cookieItemsFromHeaders(response.headers, metadata.originalPathname),
         });
 
         const terminalOutcome = responseOutcome(response);
@@ -841,10 +860,11 @@ export function executeChain<TContext extends object = object>(
       return finish(finalResponse);
     } catch (err) {
       if (!diagnosticsEnabled) logger.error("proxy chain execution failed");
-      if (config.onError) {
+      const onError = config.onError;
+      if (onError) {
         try {
           const recovered = await runInRecoveryScope(req.signal, (signal) =>
-            config.onError!(err, -1, materializeRequest(), contextFor(signal)),
+            onError(err, -1, materializeRequest(), contextFor(signal)),
           );
           // No later rule can run here, so a continuation response would skip them. Fail closed.
           if (isTerminalRecovery(recovered)) {

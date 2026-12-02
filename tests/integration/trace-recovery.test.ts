@@ -1,28 +1,26 @@
 import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
-import { chain, defineHandler } from "../../src/index";
+import { chain } from "../../src/index";
 import type { ChainTrace, DebugLevel, HandlerTrace } from "../../src/core/diagnostics/types";
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const fakeEvent = {} as NextFetchEvent;
 
-const ok = (name: string) => defineHandler({ name, handle: () => undefined });
-const fails = (name: string) =>
-  defineHandler({
-    name,
-    handle: () => {
-      throw new Error(`${name} failed`);
-    },
-  });
-const recovers = (name: string, value: () => NextResponse | Response | undefined) =>
-  defineHandler({
-    name,
-    handle: () => {
-      throw new Error(`${name} failed`);
-    },
-    onError: () => value(),
-  });
+const ok = (name: string) => ({ name, handle: () => undefined });
+const fails = (name: string) => ({
+  name,
+  handle: () => {
+    throw new Error(`${name} failed`);
+  },
+});
+const recovers = (name: string, value: () => NextResponse | Response | undefined) => ({
+  name,
+  handle: () => {
+    throw new Error(`${name} failed`);
+  },
+  onError: () => value(),
+});
 
 type Entry = Parameters<typeof chain>[0][number];
 
@@ -56,23 +54,22 @@ function summarize(handlers: readonly HandlerTrace[]): string[] {
   });
 }
 
-const redirect = () =>
-  defineHandler({
-    name: "redirect",
-    handle: () => NextResponse.redirect(new URL("/login", "http://localhost")),
-  });
-const respond = () =>
-  defineHandler({ name: "respond", handle: () => new Response("stop", { status: 403 }) });
-const rewrite = (name: string, to: string) =>
-  defineHandler({ name, handle: () => NextResponse.rewrite(new URL(to, "http://localhost")) });
-const skippedByScope = (name: string) =>
-  defineHandler({
-    name,
-    rules: { include: "/other" },
-    handle: () => {
-      throw new Error("must not run");
-    },
-  });
+const redirect = () => ({
+  name: "redirect",
+  handle: () => NextResponse.redirect(new URL("/login", "http://localhost")),
+});
+const respond = () => ({ name: "respond", handle: () => new Response("stop", { status: 403 }) });
+const rewrite = (name: string, to: string) => ({
+  name,
+  handle: () => NextResponse.rewrite(new URL(to, "http://localhost")),
+});
+const skippedByScope = (name: string) => ({
+  name,
+  rules: { include: "/other" },
+  handle: () => {
+    throw new Error("must not run");
+  },
+});
 
 describe("structured trace after recovery", () => {
   it("records every successful continuation after a recovered failure", async () => {

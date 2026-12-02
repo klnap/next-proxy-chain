@@ -7,64 +7,75 @@ import type {
   ChainOutcome,
   ChainTrace,
   DebugLevel,
-  HandlerConfig,
   HandlerDiagnosticDetails,
   HandlerTrace,
   HandlerWhen,
-  HandlerContext,
   HostMatcher,
   MergeStrategy,
-  NativeProxy,
   OnErrorHandler,
   OnErrorResult,
   PathMatcher,
+  ProxyContext,
+  ProxyHandler,
   RequestMetadata,
   SkipReason,
   TraceCallback,
 } from "@klnap/next-proxy-chain";
+import type { NextFetchEvent, NextProxy, NextRequest } from "next/server";
 
-type AppContext = { requestIdSeen?: string };
-const inline = api.chain<AppContext>([
+type AppContext = { requestIdSeen?: string; user?: string };
+
+const intl: ProxyHandler<AppContext> = (request, event, context) => {
+  const pathname: string = request.nextUrl.pathname;
+  event.waitUntil(Promise.resolve(pathname));
+  context.requestIdSeen = context.requestId;
+  return NextResponse.next();
+};
+
+const auth: ProxyHandler<AppContext> = async (request) => {
+  await Promise.resolve(request.nextUrl.pathname);
+  return NextResponse.next();
+};
+
+const nativeProxy = (request: NextRequest, event: NextFetchEvent) => {
+  event.waitUntil(Promise.resolve(request.nextUrl.pathname));
+  return NextResponse.next();
+};
+const nullableNativeProxy: NextProxy = async () => null;
+const nullableHandler: ProxyHandler<AppContext> = nullableNativeProxy;
+
+const entries: ChainEntry<AppContext>[] = [
+  nativeProxy,
+  intl,
   {
-    name: "inline-release-check",
-    rules: { include: "/release/**", when: (request) => request.method === "GET" },
-    handle: (request, _event, context) => {
-      context.requestIdSeen = context.requestId;
-      const headers = new Headers(request.headers);
-      headers.set("x-request-id", context.requestId);
-      return NextResponse.next({ request: { headers } });
+    name: "authentication",
+    handle: auth,
+    rules: {
+      include: "/admin/**",
+      when: (request, event, context) => {
+        event.waitUntil(Promise.resolve(context.requestId));
+        return request.method === "GET";
+      },
     },
+    timeout: 250,
+    debug: "compact",
+    onError: (error, ruleIndex, request, context) =>
+      new Response(`${String(error)}:${ruleIndex}:${request.url}:${context.requestIdSeen}`, {
+        status: 503,
+      }),
   },
-]);
-const reusable = api.defineHandler<AppContext>({
-  name: "reusable-release-check",
-  rules: { include: "/release/**" },
-  timeout: 250,
-  debug: "compact",
-  onError: () => NextResponse.next(),
-  handle: async (request, _event, context) => {
-    const pathname: string = request.nextUrl.pathname;
-    context.requestIdSeen = context.requestId;
-    return pathname ? NextResponse.next() : undefined;
-  },
-});
-const proxy = api.chain<AppContext>([reusable], { timeout: 500, debug: false });
+];
 
-// @ts-expect-error Tuple entries are not part of the public chain contract.
-api.chain([[() => undefined, "/release/**"]]);
-
-// @ts-expect-error The removed `handler` property is not accepted.
-api.chain([{ name: "old-property", handler: () => undefined }]);
-
-// @ts-expect-error The package-specific continuation export is removed.
-api.next();
-
-// @ts-expect-error Invalid values are rejected as chain entries.
-const invalidEntry: ChainEntry = 42;
-void invalidEntry;
+const proxy = api.chain<AppContext>(entries, { timeout: 500, debug: false });
+const contextShape: ProxyContext<AppContext> | undefined = undefined;
+void contextShape;
 void proxy;
-void inline;
-void reusable;
+void nullableHandler;
+
+// @ts-expect-error Invalid return values are rejected.
+api.chain([(_request: NextRequest) => "continue"]);
+// @ts-expect-error Unsupported configured properties are rejected.
+api.chain([{ name: "unknown", handle: () => undefined, unsupported: true }]);
 
 type PublicTypes = [
   ChainEntry,
@@ -73,20 +84,18 @@ type PublicTypes = [
   ChainOutcome,
   ChainTrace,
   DebugLevel,
-  HandlerConfig,
   HandlerDiagnosticDetails,
   HandlerTrace,
   HandlerWhen,
   HostMatcher,
   MergeStrategy,
-  NativeProxy,
   OnErrorHandler,
   OnErrorResult,
   PathMatcher,
-  HandlerContext,
+  ProxyContext,
+  ProxyHandler,
   RequestMetadata,
   SkipReason,
   TraceCallback,
 ];
-
 void (0 as unknown as PublicTypes);

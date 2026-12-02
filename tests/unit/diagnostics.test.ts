@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { formatTrace, shouldUseColor, supportsUnicode } from "../../src/core/diagnostics/formatter";
 import { safeDestination, safeDiagnosticText } from "../../src/core/diagnostics/sanitize";
 import type { ChainTrace } from "../../src/core/diagnostics/types";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain as composeChain } from "../../src/index";
 
 describe("diagnostic formatting", () => {
   it("formats compact traces as one readable line", () => {
@@ -157,11 +157,11 @@ describe("chain structured diagnostics", () => {
     const proxy = composeChain(
       [
         () => NextResponse.next(),
-        defineHandler({
+        {
           name: "auth",
           rules: { include: "/private/**" },
           handle: () => NextResponse.next(),
-        }),
+        },
         redirect,
         () => new Response("unreachable"),
       ],
@@ -212,11 +212,11 @@ describe("chain structured diagnostics", () => {
     const messages: string[] = [];
     const proxy = composeChain(
       [
-        defineHandler({
+        {
           name: "local-debug",
           debug: "verbose",
           handle: () => NextResponse.next(),
-        }),
+        },
       ],
       {
         debug: false,
@@ -241,11 +241,11 @@ describe("chain structured diagnostics", () => {
     const messages: string[] = [];
     const proxy = composeChain(
       [
-        defineHandler({
+        {
           name: "hidden",
           debug: false,
           handle: () => undefined,
-        }),
+        },
         () => NextResponse.next(),
       ],
       {
@@ -289,17 +289,17 @@ describe("chain structured diagnostics", () => {
     let trace: ChainTrace | undefined;
     const proxy = composeChain(
       [
-        defineHandler({
+        {
           name: "hidden",
           debug: false,
           handle: () => NextResponse.next(),
-        }),
-        defineHandler({
+        },
+        {
           name: "conditional",
           debug: false,
           rules: { when: () => false },
           handle: () => NextResponse.next(),
-        }),
+        },
       ],
       {
         debug: "verbose",
@@ -352,12 +352,12 @@ describe("chain structured diagnostics", () => {
     let trace: ChainTrace | undefined;
     const proxy = composeChain(
       [
-        defineHandler({
+        {
           name: "analytics",
           handle: () => {
             throw new Error("must not leak");
           },
-        }),
+        },
         () => NextResponse.redirect("https://example.com/login"),
       ],
       {
@@ -385,13 +385,13 @@ describe("chain structured diagnostics", () => {
     let globalRecoveryCalled = false;
     const proxy = composeChain(
       [
-        defineHandler({
+        {
           name: "analytics",
           handle: () => {
             throw new Error("private error");
           },
           onError: () => NextResponse.next(),
-        }),
+        },
         () => NextResponse.next(),
       ],
       {
@@ -451,14 +451,14 @@ describe("chain structured diagnostics", () => {
     let signal: AbortSignal | undefined;
     const proxy = composeChain(
       [
-        defineHandler({
+        {
           name: "session",
           timeout: 2,
           handle: (_request, _event, context) => {
             signal = context.signal;
             return new Promise<Response>(() => {});
           },
-        }),
+        },
       ],
       {
         debug: false,

@@ -1,5 +1,5 @@
 import type { NextFetchEvent, NextRequest, NextResponse } from "next/server";
-import type { HandlerContext } from "./context";
+import type { ProxyContext } from "./context";
 import type { DebugLevel, HandlerWhen, TraceCallback } from "./diagnostics/types";
 
 export type PathMatcher = RegExp | string;
@@ -48,31 +48,23 @@ export interface BaseHandlerRule<TFn, TContext extends object = object> {
 /**
  * A chain handler callback uses `(request, event, context)`. Native Next.js `(request, event)` handlers also work.
  */
-export type NativeProxy<TContext extends object = object> = (
+export type ProxyHandler<TContext extends object = object> = (
   request: NextRequest,
   event: NextFetchEvent,
   /** Request context added by chain(); Next.js continues to pass its native event unchanged. */
-  context: HandlerContext<TContext>,
-) =>
-  | NextResponse
-  | Response
-  | undefined
-  | void
-  | Promise<NextResponse | Response | undefined | void>;
+  context: ProxyContext<TContext>,
+  // biome-ignore lint/suspicious/noConfusingVoidType: Native Next.js handlers may return null or void to continue.
+) => NextResponse | Response | null | void | Promise<NextResponse | Response | null | void>;
 
 /**
  * A single proxy execution function.
  */
 export type HandlerFn<TContext extends object = object> = (
   request: NextRequest,
-  context: HandlerContext<TContext>,
+  context: ProxyContext<TContext>,
   event: NextFetchEvent,
-) =>
-  | NextResponse
-  | Response
-  | undefined
-  | void
-  | Promise<NextResponse | Response | undefined | void>;
+  // biome-ignore lint/suspicious/noConfusingVoidType: Native Next.js handlers may return null or void to continue.
+) => NextResponse | Response | null | void | Promise<NextResponse | Response | null | void>;
 
 export type HandlerRule<TContext extends object = object> = BaseHandlerRule<
   HandlerFn<TContext>,
@@ -104,9 +96,10 @@ export interface ChainLogger {
  *
  * - `Response` — stop the pipeline and return it
  * - `NextResponse.next()` — continue after an ordinary rule error only
- * - `undefined` / `void` / `null` — fail closed (`500`)
+ * - no return value or `null` — fail closed (`500`)
  */
-export type OnErrorResult = NextResponse | Response | undefined | void | null;
+// biome-ignore lint/suspicious/noConfusingVoidType: `void` permits both sync and async callbacks with no return value.
+export type OnErrorResult = NextResponse | Response | void | null;
 
 export type OnErrorHandler<TContext extends object = object> = (
   error: unknown,
@@ -117,10 +110,10 @@ export type OnErrorHandler<TContext extends object = object> = (
    */
   ruleIndex: number,
   request: NextRequest,
-  context: HandlerContext<TContext>,
+  context: ProxyContext<TContext>,
 ) => OnErrorResult | Promise<OnErrorResult>;
 
-export type HandlerConfig<TContext extends object = object> = {
+export type ConfiguredHandler<TContext extends object = object> = {
   name: string;
   rules?: {
     include?: RouteScopeList;
@@ -130,7 +123,7 @@ export type HandlerConfig<TContext extends object = object> = {
   timeout?: number;
   debug?: DebugLevel;
   onError?: OnErrorHandler<TContext>;
-  handle: NativeProxy<TContext>;
+  handle: ProxyHandler<TContext>;
 };
 
 export interface ChainConfig<TContext extends object = object> {

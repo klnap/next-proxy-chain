@@ -1,7 +1,8 @@
+import type { ChainEntry } from "../../src/index";
 import { nextWithResponseHeaders } from "../helpers/native-response";
 import { describe, expect, it } from "bun:test";
 import { NextRequest, NextResponse } from "next/server";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain as composeChain } from "../../src/index";
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -26,15 +27,15 @@ const event = {} as never;
 
 describe("external review regressions", () => {
   it("returns a Response.redirect() (immutable headers) without a 500", async () => {
-    const setHeader = defineHandler({
+    const setHeader: ChainEntry = {
       name: "header",
       handle: () => nextWithResponseHeaders({ "x-frame-options": "DENY" }),
-    });
-    const redirect = defineHandler({
+    };
+    const redirect: ChainEntry = {
       name: "redirect",
       handle: () =>
         immutableResponse(null, { status: 302, headers: { location: "https://example.com/" } }),
-    });
+    };
     const handler = composeChain([setHeader, redirect], { logger: silent });
     const res = await handler(new NextRequest("http://localhost/x"), event);
     expect(res.status).toBe(302);
@@ -43,11 +44,11 @@ describe("external review regressions", () => {
   });
 
   it("returns a fetch() response with immutable headers without a 500", async () => {
-    const fromFetch = defineHandler({
+    const fromFetch: ChainEntry = {
       name: "fetch",
       handle: () =>
         immutableResponse("hello", { status: 200, headers: { "content-type": "text/plain" } }),
-    });
+    };
     const handler = composeChain([fromFetch], { logger: silent });
     const res = await handler(new NextRequest("http://localhost/x"), event);
     expect(res.status).toBe(200);
@@ -55,14 +56,14 @@ describe("external review regressions", () => {
   });
 
   it("strips routing headers from immutable terminal responses without losing the body", async () => {
-    const terminal = defineHandler({
+    const terminal: ChainEntry = {
       name: "terminal",
       handle: () =>
         immutableResponse("hello", {
           status: 200,
           headers: { "x-middleware-request-x-secret": "leak" },
         }),
-    });
+    };
     const res = await composeChain([terminal], { logger: silent })(
       new NextRequest("http://localhost/x"),
       event,
@@ -75,18 +76,18 @@ describe("external review regressions", () => {
   it("preserves rewritten paths when later native request overrides reconstruct the request", async () => {
     let finalPath: string | undefined;
     let originalPath: string | undefined;
-    const rewrite = defineHandler({
+    const rewrite: ChainEntry = {
       name: "rewrite",
       handle: () => NextResponse.rewrite(new URL("http://localhost/new")),
-    });
-    const override = defineHandler({
+    };
+    const override: ChainEntry = {
       name: "override",
       handle: () =>
         NextResponse.next({
           request: { headers: new Headers([["x-next", "1"]]) },
         }),
-    });
-    const matched = defineHandler({
+    };
+    const matched: ChainEntry = {
       name: "matched",
       rules: { include: "/new" },
       handle: (request, _event, context) => {
@@ -94,7 +95,7 @@ describe("external review regressions", () => {
         originalPath = context.originalPathname;
         return new Response("matched");
       },
-    });
+    };
     const res = await composeChain([rewrite, override, matched], { logger: silent })(
       new NextRequest("http://localhost/old"),
       event,
@@ -106,20 +107,20 @@ describe("external review regressions", () => {
 
   it("applies native request header overrides as a replacement, including deletions", async () => {
     let forwarded: Headers | undefined;
-    const replaceHeaders = defineHandler({
+    const replaceHeaders: ChainEntry = {
       name: "replace-headers",
       handle: () =>
         NextResponse.next({
           request: { headers: new Headers([["x-keep", "yes"]]) },
         }),
-    });
-    const inspect = defineHandler({
+    };
+    const inspect: ChainEntry = {
       name: "inspect-headers",
       handle: (request) => {
         forwarded = request.headers;
         return new Response("done");
       },
-    });
+    };
     await composeChain([replaceHeaders, inspect], { logger: silent })(
       new NextRequest("http://localhost/x", {
         headers: { "x-secret": "remove", "x-old": "remove", "x-keep": "no" },
@@ -133,7 +134,7 @@ describe("external review regressions", () => {
 
   it("preserves native request header changes across successive cloned replacements", async () => {
     let finalHeaders: Headers | undefined;
-    const first = defineHandler({
+    const first: ChainEntry = {
       name: "first",
       handle: (request) => {
         const headers = new Headers(request.headers);
@@ -142,8 +143,8 @@ describe("external review regressions", () => {
         headers.delete("x-deleted");
         return NextResponse.next({ request: { headers } });
       },
-    });
-    const second = defineHandler({
+    };
+    const second: ChainEntry = {
       name: "second",
       handle: (request) => {
         expect(request.headers.get("x-original")).toBe("kept");
@@ -155,14 +156,14 @@ describe("external review regressions", () => {
         headers.set("x-added-later", "second");
         return NextResponse.next({ request: { headers } });
       },
-    });
-    const inspect = defineHandler({
+    };
+    const inspect: ChainEntry = {
       name: "inspect",
       handle: (request) => {
         finalHeaders = new Headers(request.headers);
         return new Response("done");
       },
-    });
+    };
     const response = await composeChain([first, second, inspect], { logger: silent })(
       new NextRequest("http://localhost/x", {
         headers: {
@@ -183,16 +184,16 @@ describe("external review regressions", () => {
   });
 
   it("keeps earlier security headers on a 500 from a later rule", async () => {
-    const setHeader = defineHandler({
+    const setHeader: ChainEntry = {
       name: "header",
       handle: () => nextWithResponseHeaders({ "x-frame-options": "DENY" }),
-    });
-    const boom = defineHandler({
+    };
+    const boom: ChainEntry = {
       name: "boom",
       handle: () => {
         throw new Error("later rule failed");
       },
-    });
+    };
     const handler = composeChain([setHeader, boom], { logger: silent });
     const res = await handler(new NextRequest("http://localhost/x"), event);
     expect(res.status).toBe(500);
@@ -200,7 +201,7 @@ describe("external review regressions", () => {
   });
 
   it("does not forward request overrides when no rule changed a request header", async () => {
-    const pass = defineHandler({ name: "pass", handle: () => NextResponse.next() });
+    const pass: ChainEntry = { name: "pass", handle: () => NextResponse.next() };
     const handler = composeChain([pass], { logger: silent });
     const req = new NextRequest("http://localhost/x", {
       headers: { accept: "text/html", "user-agent": "ua" },

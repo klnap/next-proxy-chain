@@ -16,13 +16,16 @@ const changesetPath = join(import.meta.dir, "../..", ".changeset/clear-proxies-c
 const changesetText = existsSync(changesetPath)
   ? read(".changeset/clear-proxies-compose.md")
   : undefined;
-const changeset501Text = read(".changeset/native-docs-clarify.md");
+const changeset501Path = join(import.meta.dir, "../..", ".changeset/native-docs-clarify.md");
+const changeset501Text = existsSync(changeset501Path)
+  ? read(".changeset/native-docs-clarify.md")
+  : undefined;
 const changelogText = read("CHANGELOG.md");
 
 const args = (overrides: Record<string, unknown> = {}) => ({
   now: new Date("2026-12-03T00:00:00Z"),
   releaseEnvironment: "5.0.0",
-  packageManifest,
+  packageManifest: { ...packageManifest, version: exception.releaseVersion },
   changesetText,
   changelogText,
   exception: {
@@ -114,12 +117,19 @@ describe("release-scoped npm/tar security exception", () => {
 
   it("accepts a separate patch-release exception with the same exact baseline and original expiry", () => {
     expect(exception501.expiresAt).toBe(exception.expiresAt);
+    const changesetStillPending = changeset501Text !== undefined;
     expect(
       validateSecurityException(
         args({
           releaseEnvironment: "5.0.1",
           exception: exception501,
-          changesetText: changeset501Text,
+          packageManifest: changesetStillPending
+            ? { ...packageManifest, version: exception501.sourceVersion }
+            : { ...packageManifest, version: exception501.releaseVersion },
+          changesetText: changesetStillPending ? changeset501Text : undefined,
+          changelogText: changesetStillPending
+            ? changelogText
+            : `## ${exception501.releaseVersion}\n${changelogText}`,
           baselineRaw: baseline501Raw,
           currentRaw: baseline501Raw,
         }),

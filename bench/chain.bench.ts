@@ -3,11 +3,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   createApplicationState,
-  createHandlerContext,
+  createProxyContext,
   createRequestMetadata,
 } from "../src/core/context";
 import { runInExecutionScope } from "../src/core/timeout";
-import { chain, defineHandler } from "../src/index";
+import { chain } from "../src/index";
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const event = { waitUntil() {} } as never;
@@ -53,6 +53,7 @@ const metadata = createRequestMetadata(request, "req_benchmark", Date.now(), per
 const applicationState = createApplicationState();
 const signal = new AbortController().signal;
 
+const directHandler = (_request: NextRequest) => undefined;
 const nativeOne = chain([(_request: NextRequest) => undefined], { logger: silent });
 const nativeThree = chain(
   [
@@ -65,7 +66,7 @@ const nativeThree = chain(
 const defined = (readContext: boolean) =>
   chain(
     [
-      defineHandler({
+      {
         name: "context",
         handle: (_request, _event, context) => {
           if (readContext) {
@@ -73,28 +74,60 @@ const defined = (readContext: boolean) =>
             void context.signal;
           }
         },
-      }),
+      },
     ],
     { logger: silent },
   );
 const noContextRead = defined(false);
 const withContextRead = defined(true);
-const withTimeout = chain([defineHandler({ name: "timeout", handle: () => undefined })], {
+const withTimeout = chain([{ name: "timeout", handle: () => undefined }], {
   logger: silent,
   timeout: 1000,
 });
 const threeSequential = chain(
   [
-    defineHandler({ name: "one", handle: () => undefined }),
-    defineHandler({ name: "two", handle: () => undefined }),
-    defineHandler({ name: "three", handle: () => undefined }),
+    { name: "one", handle: () => undefined },
+    { name: "two", handle: () => undefined },
+    { name: "three", handle: () => undefined },
   ],
   { logger: silent },
 );
+const realisticChains = [5, 10, 20].map((count) =>
+  chain(
+    Array.from({ length: count }, (_, index) => ({
+      name: `handler-${index}`,
+      handle: () => undefined,
+    })),
+    { logger: silent },
+  ),
+);
+const scopedPredicate = chain(
+  [
+    {
+      name: "scoped",
+      rules: { include: "/dashboard/**", when: (request) => request.method === "GET" },
+      handle: () => undefined,
+    },
+  ],
+  { logger: silent },
+);
+const requestOverride = chain(
+  [
+    (request: NextRequest) =>
+      NextResponse.next({ request: { headers: new Headers(request.headers) } }),
+  ],
+  { logger: silent },
+);
+const stagedRewrite = chain(
+  [(request: NextRequest) => NextResponse.rewrite(new URL("/rewritten", request.url))],
+  { logger: silent },
+);
 
-await time("native (1 handler)", async () => nativeOne(req(), event).then(() => {}), iterations);
+await time("direct handler call", async () => void directHandler(req()), iterations);
 
-await time("native (3 handlers)", async () => nativeThree(req(), event).then(() => {}), iterations);
+await time("chain (1 handler)", async () => nativeOne(req(), event).then(() => {}), iterations);
+
+await time("chain (3 handlers)", async () => nativeThree(req(), event).then(() => {}), iterations);
 
 await time(
   "defined (context unread)",
@@ -120,11 +153,32 @@ await time(
   iterations,
 );
 
+for (const [index, proxy] of realisticChains.entries()) {
+  const count = [5, 10, 20][index];
+  await time(
+    `chain (${count} handlers)`,
+    async () => proxy(req(), event).then(() => {}),
+    iterations,
+  );
+}
+
+await time(
+  "scoped predicate",
+  async () => scopedPredicate(req(), event).then(() => {}),
+  iterations,
+);
+await time(
+  "request override",
+  async () => requestOverride(req(), event).then(() => {}),
+  iterations,
+);
+await time("staged rewrite", async () => stagedRewrite(req(), event).then(() => {}), iterations);
+
 await timeConcurrent("defined (32 concurrent)", () => noContextRead(req(), event), 10_000, 32);
 
 const init = performance.now();
 for (let i = 0; i < 1000; i++)
-  chain([defineHandler({ name: "init", handle: () => undefined })], { logger: silent });
+  chain([{ name: "init", handle: () => undefined }], { logger: silent });
 console.log(
   `${"chain() init".padEnd(28)} ${(((performance.now() - init) * 1000) / 1000).toFixed(2)} µs/call`,
 );
@@ -141,7 +195,7 @@ timeSync(
 timeSync(
   "execution context view",
   () => {
-    createHandlerContext(metadata, applicationState, signal);
+    createProxyContext(metadata, applicationState, signal);
   },
   iterations,
 );

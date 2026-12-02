@@ -8,24 +8,27 @@ import headers from "../../examples/04-request-and-response-headers";
 import redirectRewrite from "../../examples/05-redirect-and-rewrite";
 import errorRecovery from "../../examples/06-error-recovery";
 import composed from "../../examples/07-composing-rules";
+import chainNative from "../../examples/08-chain-native";
+import contextMap from "../../examples/10-context-map";
 
 const event = {} as NextFetchEvent;
 const req = (url: string, init?: { headers?: Record<string, string> }) =>
   new NextRequest(url, init);
 
 describe("documentation examples", () => {
-  it("01 quick start: security header survives a login redirect", async () => {
+  it("01 quick start: security header survives a fail-closed login redirect", async () => {
     const redirected = await quickStart(req("http://localhost/dashboard"), event);
     expect(redirected.status).toBe(307);
     expect(redirected.headers.get("location")).toBe("http://localhost/login");
     expect(redirected.headers.get("x-frame-options")).toBe("DENY");
 
-    const allowed = await quickStart(
+    const unverified = await quickStart(
       req("http://localhost/dashboard", { headers: { cookie: "session=abc" } }),
       event,
     );
-    expect(allowed.headers.get("x-middleware-next")).toBe("1");
-    expect(allowed.headers.get("x-frame-options")).toBe("DENY");
+    expect(unverified.status).toBe(307);
+    expect(unverified.headers.get("location")).toBe("http://localhost/login");
+    expect(unverified.headers.get("x-frame-options")).toBe("DENY");
   });
 
   it("01 quick start: the matcher excludes static assets", () => {
@@ -41,11 +44,31 @@ describe("documentation examples", () => {
     const deep = await scoped(req("http://localhost/api/users/123"), event);
     expect(deep.status).toBe(401);
 
-    const withKey = await scoped(
-      req("http://localhost/api/users/123", { headers: { "x-api-key": "k" } }),
-      event,
-    );
-    expect(withKey.headers.get("x-middleware-next")).toBe("1");
+    const previousApiKey = process.env.INTERNAL_API_KEY;
+    try {
+      delete process.env.INTERNAL_API_KEY;
+      const withUnconfiguredKey = await scoped(
+        req("http://localhost/api/users/123", { headers: { "x-api-key": "attacker-value" } }),
+        event,
+      );
+      expect(withUnconfiguredKey.status).toBe(401);
+
+      process.env.INTERNAL_API_KEY = "test-api-key";
+      const withInvalidKey = await scoped(
+        req("http://localhost/api/users/123", { headers: { "x-api-key": "attacker-value" } }),
+        event,
+      );
+      expect(withInvalidKey.status).toBe(401);
+
+      const withValidKey = await scoped(
+        req("http://localhost/api/users/123", { headers: { "x-api-key": "test-api-key" } }),
+        event,
+      );
+      expect(withValidKey.headers.get("x-middleware-next")).toBe("1");
+    } finally {
+      if (previousApiKey === undefined) delete process.env.INTERNAL_API_KEY;
+      else process.env.INTERNAL_API_KEY = previousApiKey;
+    }
 
     const publicPath = await scoped(req("http://localhost/api/public/status"), event);
     expect(publicPath.headers.get("x-middleware-next")).toBe("1");
@@ -116,5 +139,22 @@ describe("documentation examples", () => {
     expect(res.headers.get("x-middleware-next")).toBe("1");
     expect(res.headers.get("content-language")).toBe("en");
     expect(res.headers.get("x-middleware-request-x-request-id")).toBeTruthy();
+  });
+
+  it("08 native composition: a client cookie does not establish a verified user", async () => {
+    const request = req("http://localhost/dashboard", { headers: { cookie: "user=attacker" } });
+    const nativeEvent: NextFetchEvent = Object.assign({}, event, { waitUntil: () => undefined });
+    const res = await chainNative(request, nativeEvent);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("http://localhost/login");
+  });
+
+  it("10 context map: a client cookie does not create an authenticated session", async () => {
+    const res = await contextMap(
+      req("http://localhost/dashboard", { headers: { cookie: "user=attacker" } }),
+      event,
+    );
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("http://localhost/login");
   });
 });

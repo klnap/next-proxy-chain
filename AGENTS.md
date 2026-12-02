@@ -7,9 +7,9 @@ These rules govern future work in this repository. Follow repository engineering
 - `chain()` accepts native handler functions and configured handler objects.
 - Configured handlers require a non-empty `name` and a `handle` function. `rules`, `timeout`, `debug`, and `onError` are optional.
 - Use `request`, `event`, and `context` for parameters a callback uses. Prefix intentionally unused positional parameters with `_` when later arguments need their positions; omit unused trailing parameters without reordering.
-- `chain()` and `defineHandler()` are the only public runtime exports. Use native `NextResponse` and Web APIs for HTTP effects.
-- Inline and reusable handler configurations share one contract and normalization path. Never restore the removed `handler` property or package-specific continuation API.
-- Keep inline handler objects and `defineHandler()` on the same `HandlerConfig` type and runtime path. `defineHandler()` returns its input configuration unchanged.
+- `chain()` is the only public runtime export. Reusable handlers are ordinary functions typed with `ProxyHandler`; use native `NextResponse` and Web APIs for HTTP effects.
+- `chain()` accepts plain functions and configured objects. Put `name`, `handle`, `rules`, `timeout`, `debug`, and `onError` directly on configured entries.
+- Validate configured entries during chain composition. Never add handler definition helpers, public handler configuration types, or package-specific continuation APIs.
 - Next.js `config.matcher` owns entrypoint invocation. Handler `rules.include` and `rules.exclude` only filter handlers after invocation.
 - Scope matching uses the active request at each handler's turn, including prior continued rewrites and native request-header replacements. Original request metadata stays unchanged.
 

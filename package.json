@@ -15,6 +15,7 @@
   "type": "module",
   "packageManager": "bun@1.4.5",
   "workspaces": [
+    ".",
     "example/*"
   ],
   "sideEffects": false,
@@ -42,7 +43,8 @@
     "docs/api.md",
     "docs/concepts.md",
     "docs/guides.md",
-    "docs/security.md"
+    "docs/security.md",
+    "docs/migration.md"
   ],
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.ts",
@@ -65,8 +67,10 @@
   "scripts": {
     "dev": "bun scripts/dev.ts",
     "dev:package": "bun scripts/watch.ts",
+    "verify:production": "node tests/acceptance/run-production-browser.mjs",
     "build": "tsup src/index.ts --format cjs,esm --dts",
     "check": "bun run format && bun run lint && bun run typecheck && bun test && bun run build && bun run verify:package",
+    "prepack": "bun run build",
     "changeset": "changeset",
     "changeset:version": "changeset version",
     "changeset:version-check": "bun run changeset:version && bunx biome format --write CHANGELOG.md && bun run check",
@@ -88,6 +92,7 @@
     "@types/node": "^20",
     "next": "16.4.6",
     "npm": "12.2.3",
+    "playwright": "1.65.1",
     "publint": "0.3.25",
     "tsup": "8.5.1",
     "typescript": "5.7.3"

@@ -8,6 +8,8 @@
         "bench/*.{ts,mjs}",
         "examples/*.ts",
         "scripts/await-registry.{mjs,d.mts}",
+        "scripts/finalize-release.{mjs,d.mts}",
+        "scripts/verify-provenance.{mjs,d.mts}",
         "scripts/*.ts",
         "tests/acceptance/verify-runtime.mjs",
         "tests/acceptance/next16-app/**/*.{ts,tsx,mjs}",
@@ -17,5 +19,5 @@
       ]
     }
   },
-  "ignoreBinaries": ["consumer.mjs"]
+  "ignoreBinaries": ["consumer.mjs", "openssl"]
 }

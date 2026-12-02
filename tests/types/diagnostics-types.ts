@@ -1,10 +1,10 @@
-import type { NextFetchEvent, NextRequest } from "next/server";
+import type { ChainEntry } from "../../src/index";
 import { NextResponse } from "next/server";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain as composeChain } from "../../src/index";
 
 type Context = { user?: string };
 
-const auth = defineHandler<Context>({
+const auth: ChainEntry<Context> = {
   name: "auth",
   debug: "verbose",
   timeout: 2000,
@@ -21,7 +21,7 @@ const auth = defineHandler<Context>({
     event.waitUntil(Promise.resolve(user));
     return NextResponse.next({ headers: new Headers({ "x-user": user ?? "" }) });
   },
-});
+};
 
 export const configured = composeChain<Context>([auth], {
   debug: "compact",
@@ -40,10 +40,7 @@ export const configured = composeChain<Context>([auth], {
   },
 });
 
-defineHandler({
-  // @ts-expect-error unsupported debug level
-  debug: "trace",
-  handle: (_request: NextRequest, _event: NextFetchEvent) => undefined,
-});
+// @ts-expect-error unsupported debug level
+composeChain([{ name: "invalid-debug", debug: "trace", handle: () => undefined }]);
 
 void configured;

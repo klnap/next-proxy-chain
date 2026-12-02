@@ -1,5 +1,5 @@
 import type { NextFetchEvent, NextRequest, NextResponse } from "next/server";
-import type { HandlerContext } from "./context";
+import type { ProxyContext } from "./context";
 import type { DebugLevel, HandlerWhen, TraceCallback } from "./diagnostics/types";
 
 export type PathMatcher = RegExp | string;
@@ -48,23 +48,23 @@ export interface BaseHandlerRule<TFn, TContext extends object = object> {
 /**
  * A chain handler callback uses `(request, event, context)`. Native Next.js `(request, event)` handlers also work.
  */
-export type NativeProxy<TContext extends object = object> = (
+export type ProxyHandler<TContext extends object = object> = (
   request: NextRequest,
   event: NextFetchEvent,
   /** Request context added by chain(); Next.js continues to pass its native event unchanged. */
-  context: HandlerContext<TContext>,
-  // biome-ignore lint/suspicious/noConfusingVoidType: Promise<void> handlers are part of the callback contract.
-) => NextResponse | Response | void | Promise<NextResponse | Response | void>;
+  context: ProxyContext<TContext>,
+  // biome-ignore lint/suspicious/noConfusingVoidType: Native Next.js handlers may return null or void to continue.
+) => NextResponse | Response | null | void | Promise<NextResponse | Response | null | void>;
 
 /**
  * A single proxy execution function.
  */
 export type HandlerFn<TContext extends object = object> = (
   request: NextRequest,
-  context: HandlerContext<TContext>,
+  context: ProxyContext<TContext>,
   event: NextFetchEvent,
-  // biome-ignore lint/suspicious/noConfusingVoidType: Promise<void> handlers are part of the callback contract.
-) => NextResponse | Response | void | Promise<NextResponse | Response | void>;
+  // biome-ignore lint/suspicious/noConfusingVoidType: Native Next.js handlers may return null or void to continue.
+) => NextResponse | Response | null | void | Promise<NextResponse | Response | null | void>;
 
 export type HandlerRule<TContext extends object = object> = BaseHandlerRule<
   HandlerFn<TContext>,
@@ -110,10 +110,10 @@ export type OnErrorHandler<TContext extends object = object> = (
    */
   ruleIndex: number,
   request: NextRequest,
-  context: HandlerContext<TContext>,
+  context: ProxyContext<TContext>,
 ) => OnErrorResult | Promise<OnErrorResult>;
 
-export type HandlerConfig<TContext extends object = object> = {
+export type ConfiguredHandler<TContext extends object = object> = {
   name: string;
   rules?: {
     include?: RouteScopeList;
@@ -123,7 +123,7 @@ export type HandlerConfig<TContext extends object = object> = {
   timeout?: number;
   debug?: DebugLevel;
   onError?: OnErrorHandler<TContext>;
-  handle: NativeProxy<TContext>;
+  handle: ProxyHandler<TContext>;
 };
 
 export interface ChainConfig<TContext extends object = object> {

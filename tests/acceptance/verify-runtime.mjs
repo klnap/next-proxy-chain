@@ -70,6 +70,9 @@ try {
     headers: {
       "x-chain-removed": "caller-value",
       authorization: "Bearer should-be-removed",
+      cookie: "sid=should-be-removed",
+      "x-middleware-next": "1",
+      "x-middleware-rewrite": `${baseUrl}/admin`,
     },
   });
   assert.equal(headersResponse.status, 200);
@@ -86,6 +89,34 @@ try {
   assert.equal(headersResponse.headers.get("x-chain-added"), null);
   assert.equal(headersResponse.headers.get("authorization"), null);
   assert.equal(headersResponse.headers.get("x-frame-options"), "DENY");
+
+  const body = JSON.stringify({ message: "body remains native" });
+  const nativeBodyResponse = await fetch(`${baseUrl}/native-body`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+  const composedBodyResponse = await fetch(`${baseUrl}/headers`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-chain-removed": "caller-value",
+      authorization: "Bearer should-be-removed",
+      cookie: "sid=should-be-removed",
+    },
+    body,
+  });
+  assert.equal((await nativeBodyResponse.json()).requestBody, body);
+  const composedBodyResult = await composedBodyResponse.json();
+  assert.equal(composedBodyResult.requestBody, body);
+  assert.equal(composedBodyResult.addedHeader, "forwarded");
+  assert.equal(composedBodyResult.authorization, null);
+  assert.equal(composedBodyResult.sid, null);
+
+  const nullableResponse = await fetch(`${baseUrl}/native-null`);
+  assert.equal(nullableResponse.status, 200);
+  assert.equal(nullableResponse.headers.get("x-null-continued"), "true");
+  assert.equal((await nullableResponse.json()).scenario, "native-null");
 
   const nativeCookiesResponse = await fetch(`${baseUrl}/native-cookies`);
   const nativeCookieView = await nativeCookiesResponse.json();
@@ -129,6 +160,13 @@ try {
   assert.ok(
     rewriteResponse.headers.getSetCookie().some((cookie) => cookie.startsWith("route=rewrite")),
   );
+
+  const nativeNonSuccessRewrite = await fetch(`${baseUrl}/native-rewrite-status`);
+  assert.equal(nativeNonSuccessRewrite.status, 200);
+  assert.equal((await nativeNonSuccessRewrite.json()).scenario, "rewrite-target");
+  const composedNonSuccessRewrite = await fetch(`${baseUrl}/rewrite-status`);
+  assert.equal(composedNonSuccessRewrite.status, 201);
+  assert.equal(await composedNonSuccessRewrite.text(), "");
 
   const redirectResponse = await fetch(`${baseUrl}/old`, { redirect: "manual" });
   assert.equal(redirectResponse.status, 308);
@@ -197,6 +235,12 @@ try {
   const rejectedRewriteRecovery = await fetch(`${baseUrl}/admin`, { redirect: "manual" });
   assert.equal(rejectedRewriteRecovery.status, 500);
   assert.doesNotMatch(await rejectedRewriteRecovery.text(), /rewrite-target/);
+
+  for (const path of ["/admin/", "/admin/%0Asecret", "/admin/%2Fsecret"]) {
+    const guardedPath = await fetch(`${baseUrl}${path}`);
+    assert.equal(guardedPath.status, 500, `${path} must not skip the include-scoped gate`);
+    assert.doesNotMatch(await guardedPath.text(), /ADMIN-SECRET/u);
+  }
   console.log("Next.js production runtime acceptance passed.");
 } catch (error) {
   console.error(error);

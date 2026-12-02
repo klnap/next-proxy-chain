@@ -17,12 +17,13 @@ describe("documentation example: chain()", () => {
     expect(res.headers.get("location")).toBe("http://localhost/login");
   });
 
-  it("lets a signed-in visitor through the scoped rule", async () => {
+  it("does not trust an unverified user cookie", async () => {
     const req = new NextRequest("http://localhost/dashboard/home", {
       headers: { cookie: "user=ada" },
     });
     const res = await chainExample(req, event);
-    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("http://localhost/login");
   });
 
   it("does not apply the dashboard rule outside its scope", async () => {

@@ -1,9 +1,10 @@
+import type { ChainEntry } from "../../src/index";
 import { NextResponse } from "next/server";
 import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest } from "next/server";
 import { assertValidTimeout, RuleTimeoutError, runInExecutionScope } from "../../src/core/timeout";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain as composeChain } from "../../src/index";
 
 describe("Timeout Enforcement", () => {
   it("resolves quickly when execution is within budget", async () => {
@@ -81,18 +82,18 @@ describe("Timeout through chain", () => {
     expect(() => composeChain([], { timeout: Number.NaN })).toThrow(RangeError);
     expect(() => composeChain([], { timeout: -1 })).toThrow(RangeError);
     expect(() =>
-      defineHandler({ name: "invalid-timeout", timeout: 1.5, handle: () => undefined }),
+      composeChain([{ name: "invalid-timeout", timeout: 1.5, handle: () => undefined }]),
     ).toThrow(RangeError);
   });
 
   it("returns 500 when a rule exceeds timeout", async () => {
-    const slow = defineHandler({
+    const slow: ChainEntry = {
       name: "slow",
       handle: async () => {
         await new Promise((resolve) => setTimeout(resolve, 80));
         return undefined;
       },
-    });
+    };
     const chain = composeChain([slow], { timeout: 15, logger: silentLogger });
     const res = await chain(new NextRequest("http://localhost:3000/"), fakeEvent);
     expect(res.status).toBe(500);
@@ -100,7 +101,7 @@ describe("Timeout through chain", () => {
 
   it("does not start a handler when its synchronous predicate exceeds the timeout", async () => {
     let handlerRan = false;
-    const slowPredicate = defineHandler({
+    const slowPredicate: ChainEntry = {
       name: "slow-predicate",
       rules: {
         when: () => {
@@ -114,7 +115,7 @@ describe("Timeout through chain", () => {
       handle: () => {
         handlerRan = true;
       },
-    });
+    };
     const chain = composeChain([slowPredicate], { timeout: 1, logger: silentLogger });
     const response = await chain(new NextRequest("http://localhost:3000/"), fakeEvent);
     expect(response.status).toBe(500);
@@ -124,7 +125,7 @@ describe("Timeout through chain", () => {
   it("does not start a handler when an async predicate resolves after timeout", async () => {
     let resolvePredicate!: (matches: boolean) => void;
     let handlerRan = false;
-    const slowPredicate = defineHandler({
+    const slowPredicate: ChainEntry = {
       name: "late-predicate",
       rules: {
         when: () =>
@@ -135,7 +136,7 @@ describe("Timeout through chain", () => {
       handle: () => {
         handlerRan = true;
       },
-    });
+    };
     const chain = composeChain([slowPredicate], { timeout: 2, logger: silentLogger });
     const response = await chain(new NextRequest("http://localhost:3000/"), fakeEvent);
     expect(response.status).toBe(500);
@@ -145,13 +146,13 @@ describe("Timeout through chain", () => {
   });
 
   it("does not surface an unhandled rejection after timeout", async () => {
-    const late = defineHandler({
+    const late: ChainEntry = {
       name: "late",
       handle: async () => {
         await new Promise((resolve) => setTimeout(resolve, 60));
         throw new Error("late rejection");
       },
-    });
+    };
     const chain = composeChain([late], { timeout: 10, logger: silentLogger });
     const res = await chain(new NextRequest("http://localhost:3000/"), fakeEvent);
     expect(res.status).toBe(500);
@@ -165,11 +166,11 @@ describe("Timeout through chain", () => {
           handlers: readonly { outcome: string; recovery?: string }[];
         }
       | undefined;
-    const timeoutResponse = defineHandler({
+    const timeoutResponse: ChainEntry = {
       name: "timeout-response",
       timeout: 2,
       handle: () => new Promise<Response>(() => {}),
-    });
+    };
     const recovered = composeChain([timeoutResponse], {
       logger: silentLogger,
       onError: (error) => {
@@ -186,11 +187,11 @@ describe("Timeout through chain", () => {
     expect(trace?.outcome).toMatchObject({ type: "timeout", status: 503 });
     expect(trace?.handlers[0]).toMatchObject({ outcome: "timeout", recovery: "response" });
 
-    const timeoutContinuation = defineHandler({
+    const timeoutContinuation: ChainEntry = {
       name: "timeout-continuation",
       timeout: 2,
       handle: () => new Promise<Response>(() => {}),
-    });
+    };
     const rejectedContinuation = composeChain([timeoutContinuation], {
       logger: silentLogger,
       onError: () => NextResponse.next(),
@@ -208,20 +209,20 @@ describe("Timeout through chain", () => {
     const entered = new Promise<void>((resolve) => {
       markEntered = resolve;
     });
-    const blocking = defineHandler({
+    const blocking: ChainEntry = {
       name: "blocking",
       handle: async (_request, _event, context) => {
         signal = context.signal;
         markEntered();
         await new Promise((resolve) => setTimeout(resolve, 50));
       },
-    });
-    const later = defineHandler({
+    };
+    const later: ChainEntry = {
       name: "later",
       handle: () => {
         laterRan = true;
       },
-    });
+    };
     const proxy = composeChain([blocking, later], { logger: silentLogger });
     const request = new NextRequest("http://localhost/", { signal: controller.signal });
     const pending = proxy(request, fakeEvent);
@@ -244,12 +245,12 @@ describe("Timeout through chain", () => {
           handlers: readonly { outcome: string; phase?: string }[];
         }
       | undefined;
-    const handler = defineHandler({
+    const handler: ChainEntry = {
       name: "already-cancelled",
       handle: () => {
         handlerRan = true;
       },
-    });
+    };
     const proxy = composeChain([handler], {
       logger: silentLogger,
       onError: (_error, index, _request, context) => {
@@ -277,12 +278,12 @@ describe("Timeout through chain", () => {
   });
 
   it("treats ordinary AbortError exceptions as handler failures, not request cancellation", async () => {
-    const handler = defineHandler({
+    const handler: ChainEntry = {
       name: "abort-error",
       handle: () => {
         throw new DOMException("operation aborted", "AbortError");
       },
-    });
+    };
     const proxy = composeChain([handler], {
       logger: silentLogger,
       onError: () => new Response("recovered", { status: 503 }),

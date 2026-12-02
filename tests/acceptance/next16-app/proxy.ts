@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
-import { chain, defineHandler } from "@klnap/next-proxy-chain";
+import { chain } from "@klnap/next-proxy-chain";
 
 const composedProxy = chain(
   [
-    defineHandler({
+    {
       name: "cookie-one",
       rules: { include: "/cookies" },
       handle: () => {
@@ -17,8 +17,22 @@ const composedProxy = chain(
         );
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
+      name: "native-null-result",
+      rules: { include: "/native-null" },
+      handle: () => null,
+    },
+    {
+      name: "after-native-null",
+      rules: { include: "/native-null" },
+      handle: () => {
+        const response = NextResponse.next();
+        response.headers.set("x-null-continued", "true");
+        return response;
+      },
+    },
+    {
       name: "cookie-two",
       rules: { include: "/cookies" },
       handle: () => {
@@ -26,8 +40,8 @@ const composedProxy = chain(
         response.cookies.set("sid", "new", { domain: "example.com", path: "/" });
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "cookie-unpartitioned",
       rules: { include: "/cookies" },
       handle: () => {
@@ -42,8 +56,8 @@ const composedProxy = chain(
         );
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "cookie-default-path",
       rules: { include: "/account/settings" },
       handle: () => {
@@ -51,8 +65,8 @@ const composedProxy = chain(
         response.headers.append("set-cookie", "default-path=old");
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "cookie-explicit-default-path",
       rules: { include: "/account/settings" },
       handle: () => {
@@ -60,8 +74,8 @@ const composedProxy = chain(
         response.headers.append("set-cookie", "default-path=new; Path=/account");
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "security-headers",
       rules: { include: ["/headers", "/rewrite", "/old", "/terminal"] },
       handle: () => {
@@ -69,8 +83,8 @@ const composedProxy = chain(
         response.headers.set("x-frame-options", "DENY");
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "routing-cookie",
       rules: { include: ["/rewrite", "/old", "/terminal"] },
       handle: (request) => {
@@ -78,8 +92,8 @@ const composedProxy = chain(
         response.cookies.set("route", request.nextUrl.pathname.slice(1), { path: "/" });
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "authorization",
       rules: { include: ["/auth", "/security-failure"] },
       handle: (request) => {
@@ -91,8 +105,8 @@ const composedProxy = chain(
         }
         return NextResponse.next();
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "later-after-security",
       rules: { include: ["/security-failure", "/auth"] },
       handle: (request) => {
@@ -100,8 +114,8 @@ const composedProxy = chain(
         response.headers.set("x-chain-added", request.headers.get("x-client-marker") ?? "later");
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "override-chain-one",
       rules: { include: "/headers" },
       handle: (request) => {
@@ -109,8 +123,8 @@ const composedProxy = chain(
         headers.set("x-chain-added", "first");
         return NextResponse.next({ request: { headers } });
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "request-headers",
       rules: { include: "/headers" },
       handle: (request) => {
@@ -118,27 +132,34 @@ const composedProxy = chain(
         headers.set("x-chain-added", "forwarded");
         headers.delete("x-chain-removed");
         headers.delete("authorization");
+        headers.delete("cookie");
         const response = NextResponse.next({ request: { headers } });
         response.headers.set("x-chain-response", "client-facing");
         return response;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "rewrite",
       rules: { include: "/rewrite" },
       handle: (request) => NextResponse.rewrite(new URL("/rewrite-target", request.url)),
-    }),
-    defineHandler({
+    },
+    {
+      name: "non-success-rewrite",
+      rules: { include: "/rewrite-status" },
+      handle: (request) =>
+        NextResponse.rewrite(new URL("/rewrite-target", request.url), { status: 201 }),
+    },
+    {
       name: "redirect",
       rules: { include: "/old" },
       handle: (request) => NextResponse.redirect(new URL("/new", request.url), 308),
-    }),
-    defineHandler({
+    },
+    {
       name: "terminal",
       rules: { include: "/terminal" },
       handle: () => new Response("terminal", { status: 202 }),
-    }),
-    defineHandler({
+    },
+    {
       name: "stream",
       rules: { include: "/stream" },
       handle: () =>
@@ -151,27 +172,27 @@ const composedProxy = chain(
             },
           }),
         ),
-    }),
-    defineHandler({
+    },
+    {
       name: "slow-gate",
-      rules: { include: "/admin" },
+      rules: { include: ["/admin", "/admin/**"] },
       timeout: 50,
       handle: () => new Promise<never>(() => {}),
       onError: (_err, _index, req) => NextResponse.rewrite(new URL("/elsewhere", req.url)),
-    }),
-    defineHandler({
+    },
+    {
       name: "timeout-response",
       rules: { include: "/timeout" },
       timeout: 50,
       handle: () => new Promise<never>(() => {}),
       onError: () => new Response("timeout", { status: 504 }),
-    }),
-    defineHandler({
+    },
+    {
       name: "deny-gate",
-      rules: { include: "/admin" },
+      rules: { include: ["/admin", "/admin/**"] },
       handle: () => new Response("denied", { status: 403 }),
-    }),
-    defineHandler({
+    },
+    {
       name: "disconnect-probe",
       rules: { include: "/slow" },
       handle: async (req) => {
@@ -181,16 +202,16 @@ const composedProxy = chain(
         console.log(`PROBE_FINISHED aborted=${req.signal.aborted}`);
         return undefined;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "after-probe",
       rules: { include: "/slow" },
       handle: () => {
         console.log("LATER_HANDLER_RAN");
         return undefined;
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "concurrent-probe",
       rules: { include: "/concurrent" },
       handle: (request) => {
@@ -198,8 +219,8 @@ const composedProxy = chain(
         headers.set("x-chain-added", request.headers.get("x-client-marker") ?? "missing");
         return NextResponse.next({ request: { headers } });
       },
-    }),
-    defineHandler({
+    },
+    {
       name: "after-security-failure-probe",
       rules: { include: "/security-failure" },
       handle: () => {
@@ -207,7 +228,7 @@ const composedProxy = chain(
         response.headers.set("x-later-ran", "true");
         return response;
       },
-    }),
+    },
   ],
   { strictOverrideCheck: true },
 );
@@ -247,6 +268,9 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
     );
     return response;
   }
+  if (request.nextUrl.pathname === "/native-body") {
+    return NextResponse.next({ request: { headers: new Headers(request.headers) } });
+  }
   if (request.nextUrl.pathname === "/native-default-path") {
     const response = NextResponse.next();
     response.headers.append("set-cookie", "default-path=old");
@@ -257,6 +281,9 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
     const response = NextResponse.rewrite(new URL("/rewrite-target", request.url));
     response.cookies.set("route", "native-rewrite", { path: "/" });
     return response;
+  }
+  if (request.nextUrl.pathname === "/native-rewrite-status") {
+    return NextResponse.rewrite(new URL("/rewrite-target", request.url), { status: 201 });
   }
   return composedProxy(request, event);
 }

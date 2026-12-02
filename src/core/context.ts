@@ -13,7 +13,7 @@ type ApplicationContext<TContext extends object> = string extends keyof TContext
   ? never
   : Omit<Partial<TContext>, keyof RequestMetadata | "signal">;
 
-export type HandlerContext<TContext extends object = object> = RequestMetadata &
+export type ProxyContext<TContext extends object = object> = RequestMetadata &
   ApplicationContext<TContext> & {
     readonly signal: AbortSignal;
   };
@@ -53,11 +53,11 @@ export function createApplicationState(): object {
   return Object.create(null) as object;
 }
 
-export function createHandlerContext<TContext extends object>(
+export function createProxyContext<TContext extends object>(
   metadata: RequestMetadata,
   applicationState: object,
   signal: AbortSignal,
-): HandlerContext<TContext> {
+): ProxyContext<TContext> {
   const target = Object.create(null) as object;
   Object.defineProperties(target, {
     requestId: { value: metadata.requestId, enumerable: true },
@@ -111,5 +111,5 @@ export function createHandlerContext<TContext extends object>(
     preventExtensions() {
       return false;
     },
-  }) as HandlerContext<TContext>;
+  }) as ProxyContext<TContext>;
 }

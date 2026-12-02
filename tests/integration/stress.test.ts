@@ -1,13 +1,14 @@
+import type { ChainEntry } from "../../src/index";
 import { describe, expect, it } from "bun:test";
 import { NextRequest, NextResponse } from "next/server";
 import type { NextFetchEvent } from "next/server";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain as composeChain } from "../../src/index";
 
 const event = {} as NextFetchEvent;
 
 describe("Universal Multi-Host & Rewrite Pipeline Stress Test", () => {
   it("executes multi-host routing cleanly without i18n", async () => {
-    const multiHostRule = defineHandler({
+    const multiHostRule: ChainEntry = {
       name: "multiHost",
       handle: (req) => {
         const host = req.headers.get("host");
@@ -19,7 +20,7 @@ describe("Universal Multi-Host & Rewrite Pipeline Stress Test", () => {
         }
         return NextResponse.next();
       },
-    });
+    };
 
     const chain = composeChain([multiHostRule], {});
 
@@ -51,23 +52,23 @@ describe("Universal Multi-Host & Rewrite Pipeline Stress Test", () => {
   });
 
   it("composes multiple sequential rules without dropping rewrite targets or headers", async () => {
-    const rule1 = defineHandler({
+    const rule1: ChainEntry = {
       name: "rule1",
       handle: (req) => {
         return NextResponse.rewrite(new URL(`/shop${req.nextUrl.pathname}`, req.url));
       },
-    });
+    };
 
-    const rule2 = defineHandler({
+    const rule2: ChainEntry = {
       name: "rule2",
       handle: (req) => {
         expect(req.nextUrl.pathname).toBe("/shop/pl/produkty");
         const translated = req.nextUrl.pathname.replace("/produkty", "/products");
         return NextResponse.rewrite(new URL(translated, req.url));
       },
-    });
+    };
 
-    const rule3 = defineHandler({
+    const rule3: ChainEntry = {
       name: "rule3",
       handle: (req) => {
         expect(req.nextUrl.pathname).toBe("/shop/pl/products");
@@ -76,7 +77,7 @@ describe("Universal Multi-Host & Rewrite Pipeline Stress Test", () => {
           headers: { "x-audit-passed": "true" },
         });
       },
-    });
+    };
 
     const chain = composeChain([rule1, rule2, rule3], {});
     const req = new NextRequest("http://shop.localhost:3000/pl/produkty");
@@ -89,7 +90,7 @@ describe("Universal Multi-Host & Rewrite Pipeline Stress Test", () => {
   });
 
   it("handles malformed host headers and port variations", async () => {
-    const hostIsolation = defineHandler({
+    const hostIsolation: ChainEntry = {
       name: "isolation",
       handle: (req) => {
         const host = req.headers.get("host")?.replace(/:\d+$/, "");
@@ -98,7 +99,7 @@ describe("Universal Multi-Host & Rewrite Pipeline Stress Test", () => {
         }
         return NextResponse.next();
       },
-    });
+    };
 
     const chain = composeChain([hostIsolation], {});
 

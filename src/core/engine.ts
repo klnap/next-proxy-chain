@@ -1,7 +1,7 @@
 import type { NextFetchEvent } from "next/server";
 import { NextRequest, NextResponse } from "next/server.js";
 
-import { createApplicationState, createHandlerContext, createRequestMetadata } from "./context";
+import { createApplicationState, createProxyContext, createRequestMetadata } from "./context";
 import { cookieItemsFromHeaders, headersDiffer, responseHeaderItems } from "./headers";
 import {
   assertNextRequestHeaderOverridesSupported,
@@ -141,8 +141,8 @@ function safeLogger(logger: ChainLogger): ChainLogger {
   };
 }
 
-// biome-ignore lint/suspicious/noConfusingVoidType: Handler return values are void when a rule continues implicitly.
-type RuleRaw = NextResponse | Response | void;
+// biome-ignore lint/suspicious/noConfusingVoidType: Native handlers may return null or void to continue implicitly.
+type RuleRaw = NextResponse | Response | null | void;
 
 /**
  * Timeout, cancellation, and engine recovery must end routing. A continuation or successful
@@ -165,7 +165,7 @@ type RecoveredRule = {
   details: HandlerTrace["details"];
 };
 
-type ProxyHandler = (req: NextRequest, event: NextFetchEvent) => Promise<NextResponse | Response>;
+type ComposedProxy = (req: NextRequest, event: NextFetchEvent) => Promise<NextResponse | Response>;
 
 function resolveConfig<TContext extends object>(
   overrides: ChainOptions<TContext>,
@@ -192,7 +192,7 @@ function resolveConfig<TContext extends object>(
 export function executeChain<TContext extends object = object>(
   options: ChainOptions<TContext>,
   entries: HandlerRule<TContext>[],
-): ProxyHandler {
+): ComposedProxy {
   const config = resolveConfig(options);
 
   const rules = entries.map(toRule);
@@ -297,7 +297,7 @@ export function executeChain<TContext extends object = object>(
     };
 
     const contextFor = (signal: AbortSignal) =>
-      createHandlerContext<TContext>(metadata, applicationState, signal);
+      createProxyContext<TContext>(metadata, applicationState, signal);
 
     let currentReq = req;
     let pendingRequestOverrides: Headers | null = null;

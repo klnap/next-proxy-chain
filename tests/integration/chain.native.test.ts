@@ -1,8 +1,9 @@
+import type { ChainEntry } from "../../src/index";
 import { nextWithResponseHeaders } from "../helpers/native-response";
 import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain as composeChain } from "../../src/index";
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const req = (url: string) => new NextRequest(url);
@@ -30,13 +31,27 @@ describe("chain() with native Next.js handlers", () => {
     expect(res.headers.get("x-middleware-next")).toBe("1");
   });
 
+  it("treats a native null result as continuation and runs later handlers", async () => {
+    const calls: string[] = [];
+    const nullable = () => null;
+    const later = () => {
+      calls.push("later");
+      return undefined;
+    };
+    const handler = composeChain([nullable, later], { logger: silent });
+    const res = await handler(req("http://localhost/x"), {} as never);
+
+    expect(calls).toEqual(["later"]);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+  });
+
   it("accepts configured object method syntax without a receiver contract", async () => {
-    const configured = defineHandler({
+    const configured: ChainEntry = {
       name: "method",
       handle(request) {
         return new Response(request.nextUrl.pathname);
       },
-    });
+    };
     const response = await composeChain([configured])(
       new NextRequest("https://example.com/method"),
       {} as never,
@@ -91,19 +106,19 @@ describe("chain() with native Next.js handlers", () => {
     ).toBe("1");
   });
 
-  it("keeps defineHandler context isolated per request and shares it between rules", async () => {
+  it("keeps configured context isolated per request and shares it between handlers", async () => {
     type Ctx = { user?: string };
-    const setUser = defineHandler<Ctx>({
+    const setUser: ChainEntry<Ctx> = {
       name: "set-user",
       handle: (r, _event, ctx) => {
         ctx.user = r.headers.get("x-user") ?? "anonymous";
         return NextResponse.next();
       },
-    });
-    const reportUser = defineHandler<Ctx>({
+    };
+    const reportUser: ChainEntry<Ctx> = {
       name: "report-user",
       handle: (_r, _event, ctx) => nextWithResponseHeaders({ "x-seen-user": ctx.user ?? "none" }),
-    });
+    };
     const handler = composeChain<Ctx>([setUser, reportUser], { logger: silent });
     const a = await handler(
       new NextRequest("http://localhost/a", { headers: { "x-user": "ada" } }),
@@ -121,7 +136,7 @@ describe("chain() with native Next.js handlers", () => {
       handle: () => new Response("denied", { status: 403 }),
     };
     const inline = composeChain([config], { logger: silent });
-    const reusableConfig = defineHandler(config);
+    const reusableConfig = config;
     expect(reusableConfig).toBe(config);
     const reusable = composeChain([reusableConfig], { logger: silent });
     for (const handler of [inline, reusable]) {
@@ -150,23 +165,20 @@ describe("chain() with native Next.js handlers", () => {
     expect(() =>
       composeChain([{ name: "nested", handle: auth, config: { timeout: 1 } }] as never),
     ).toThrow(/handler configuration must use top-level options/);
-    expect(() => defineHandler({ handle: auth } as never)).toThrow(
-      /configured handlers require a non-empty name and handle/,
-    );
-    expect(() => defineHandler({ name: " ", handle: auth } as never)).toThrow(
+    expect(() => composeChain([{ name: " ", handle: auth } as never])).toThrow(
       /configured handlers require a non-empty name and handle/,
     );
   });
 
   it("passes the request context to a native handler as the third argument", async () => {
     type Ctx = { user?: string };
-    const tag = defineHandler<Ctx>({
+    const tag: ChainEntry<Ctx> = {
       name: "tag",
       handle: (_r, _event, ctx) => {
         ctx.user = "ada";
         return NextResponse.next();
       },
-    });
+    };
     const native = (
       _req: NextRequest,
       event: { waitUntil(p: Promise<unknown>): void },
@@ -182,10 +194,10 @@ describe("chain() with native Next.js handlers", () => {
   });
 
   it("generates a request id independent of incoming headers", async () => {
-    const rule = defineHandler({
+    const rule: ChainEntry = {
       name: "rule",
       handle: (_r, _event, ctx) => nextWithResponseHeaders({ "x-seen-id": ctx.requestId }),
-    });
+    };
     const handler = composeChain([rule], { logger: silent });
     const withId = await handler(
       new NextRequest("http://localhost/x", { headers: { "x-request-id": "abc" } }),

@@ -1,18 +1,13 @@
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
 import { NextResponse } from "next/server";
-import { chain as composeChain, defineHandler } from "@klnap/next-proxy-chain";
 
-type RequestState = {
-  locale?: string;
+type RequestState = { locale?: string };
+
+export const detectLocale: ProxyHandler<RequestState> = (request, _event, context) => {
+  context.locale = request.headers.get("accept-language")?.startsWith("pl") ? "pl" : "en";
+  const headers = new Headers(request.headers);
+  headers.set("x-request-id", context.requestId);
+  return NextResponse.next({ request: { headers } });
 };
 
-const detectLocale = defineHandler<RequestState>({
-  name: "detect-locale",
-  handle: (request, _event, context) => {
-    context.locale = request.headers.get("accept-language")?.startsWith("pl") ? "pl" : "en";
-    const headers = new Headers(request.headers);
-    headers.set("x-request-id", context.requestId);
-    return NextResponse.next({ request: { headers } });
-  },
-});
-
-export default composeChain([detectLocale]);
+export default chain<RequestState>([detectLocale]);

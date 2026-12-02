@@ -1,7 +1,8 @@
+import type { ChainEntry } from "../../src/index";
 import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
-import { chain, defineHandler } from "../../src/index";
+import { chain } from "../../src/index";
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const fakeEvent = {} as NextFetchEvent;
@@ -10,23 +11,23 @@ type Recovery = () => NextResponse | Response | undefined;
 
 /** Terminal sentinel: proves whether the handler after the failing one ran. */
 function trailing(ran: { value: boolean }) {
-  return defineHandler({
+  return {
     name: "after",
     handle: () => {
       ran.value = true;
       return new Response("after", { status: 418 });
     },
-  });
+  };
 }
 
 async function runWithOrdinaryError(recover: Recovery) {
   const ran = { value: false };
-  const boom = defineHandler({
+  const boom: ChainEntry = {
     name: "boom",
     handle: () => {
       throw new Error("upstream down");
     },
-  });
+  };
   const handler = chain([boom, trailing(ran)], {
     logger: silent,
     onError: () => recover(),
@@ -37,14 +38,14 @@ async function runWithOrdinaryError(recover: Recovery) {
 
 async function runWithTimeout(recover: Recovery | undefined, prior?: NextResponse) {
   const ran = { value: false };
-  const priorHandler = prior ? defineHandler({ name: "prior", handle: () => prior }) : undefined;
-  const slow = defineHandler({
+  const priorHandler = prior ? { name: "prior", handle: () => prior } : undefined;
+  const slow: ChainEntry = {
     name: "slow",
     timeout: 5,
     // Ignores its signal on purpose: the engine must stop waiting at the deadline.
     handle: () => new Promise<never>(() => {}),
     onError: recover ? () => recover() : undefined,
-  });
+  };
   const entries = priorHandler ? [priorHandler, slow, trailing(ran)] : [slow, trailing(ran)];
   const handler = chain(entries, { logger: silent });
   const res = await handler(new NextRequest("http://localhost/admin"), fakeEvent);
@@ -54,7 +55,7 @@ async function runWithTimeout(recover: Recovery | undefined, prior?: NextRespons
 async function runWithCancellation(recover: Recovery) {
   const ran = { value: false };
   const controller = new AbortController();
-  const slow = defineHandler({
+  const slow: ChainEntry = {
     name: "slow",
     handle: async () => {
       controller.abort();
@@ -62,7 +63,7 @@ async function runWithCancellation(recover: Recovery) {
       return undefined;
     },
     onError: () => recover(),
-  });
+  };
   const handler = chain([slow, trailing(ran)], { logger: silent });
   const req = new NextRequest("http://localhost/admin", { signal: controller.signal });
   const res = await handler(req, fakeEvent);
@@ -94,19 +95,19 @@ describe("ordinary error recovery", () => {
 
   it("stages a rewrite recovery that a later continuation finalizes", async () => {
     const ran = { value: false };
-    const boom = defineHandler({
+    const boom: ChainEntry = {
       name: "boom",
       handle: () => {
         throw new Error("upstream down");
       },
-    });
-    const later = defineHandler({
+    };
+    const later: ChainEntry = {
       name: "later",
       handle: () => {
         ran.value = true;
         return NextResponse.next();
       },
-    });
+    };
     const handler = chain([boom, later], {
       logger: silent,
       onError: () => NextResponse.rewrite(dest),
@@ -190,11 +191,10 @@ describe("request cancellation recovery", () => {
 
 describe("engine-level failure recovery", () => {
   // A malformed rewrite header makes the final NextResponse.rewrite URL parse throw.
-  const badRewrite = () =>
-    defineHandler({
-      name: "bad-rewrite",
-      handle: () => new NextResponse(null, { headers: { "x-middleware-rewrite": "http://[bad" } }),
-    });
+  const badRewrite = () => ({
+    name: "bad-rewrite",
+    handle: () => new NextResponse(null, { headers: { "x-middleware-rewrite": "http://[bad" } }),
+  });
 
   it("fails closed when engine recovery returns NextResponse.next()", async () => {
     const handler = chain([badRewrite()], {
@@ -227,13 +227,13 @@ describe("engine-level failure recovery", () => {
 
 describe("recovery precedence", () => {
   it("prefers handler-level onError over chain-level onError", async () => {
-    const boom = defineHandler({
+    const boom: ChainEntry = {
       name: "boom",
       handle: () => {
         throw new Error("x");
       },
       onError: () => new Response("handler", { status: 409 }),
-    });
+    };
     const handler = chain([boom], {
       logger: silent,
       onError: () => new Response("chain", { status: 503 }),

@@ -1,8 +1,9 @@
+import type { ChainEntry } from "../../src/index";
 import { NextResponse } from "next/server";
 import { describe, expect, it } from "bun:test";
 import { NextRequest } from "next/server";
 import { canonicalPathname, host, normalizeHost, path } from "../../src/core/matching";
-import { chain as composeChain, defineHandler } from "../../src/index";
+import { chain as composeChain } from "../../src/index";
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -52,7 +53,7 @@ describe("scope matching hardening", () => {
   });
 
   it("fails closed with 400 on malformed percent-encoding", async () => {
-    const pass = defineHandler({ name: "pass", handle: () => NextResponse.next() });
+    const pass: ChainEntry = { name: "pass", handle: () => NextResponse.next() };
     const handler = composeChain([pass], { logger: silent });
     const res = await handler(new NextRequest("http://localhost/%E0%A4%A"), {} as never);
     expect(res.status).toBe(400);

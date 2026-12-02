@@ -31,18 +31,18 @@ export type ResolvedOutcome =
   | { kind: "stop"; response: NextResponse | Response };
 
 export function resolveRuleResult(
-  // biome-ignore lint/suspicious/noConfusingVoidType: Native handler callbacks may return void to continue.
-  res: NextResponse | Response | void,
+  // biome-ignore lint/suspicious/noConfusingVoidType: Native handler callbacks may return void or null to continue.
+  res: NextResponse | Response | null | void,
   requestPath?: string,
 ): ResolvedOutcome {
-  if (res === undefined) {
+  if (res === undefined || res === null) {
     return { kind: "continue", responseHeaders: new Map(), cookies: new Map() };
   }
 
   // Reject values the chain cannot act on, so the error is attributed to the rule that returned them.
   if (!(res instanceof Response)) {
     throw new TypeError(
-      `[proxy-chain] rule must return a Response or undefined. Got ${typeof res}.`,
+      `[proxy-chain] rule must return a Response, null, or undefined. Got ${typeof res}.`,
     );
   }
 

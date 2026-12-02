@@ -12,11 +12,12 @@ describe("README context example", () => {
     expect(res.headers.get("location")).toBe("http://localhost/login");
   });
 
-  it("lets a visitor with a session cookie through", async () => {
+  it("does not treat an unverified user cookie as a session", async () => {
     const req = new NextRequest("http://localhost/dashboard/home", {
       headers: { cookie: "user=ada" },
     });
     const res = await contextMapExample(req, {} as never);
-    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("http://localhost/login");
   });
 });

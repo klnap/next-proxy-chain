@@ -8,6 +8,7 @@ type ReleaseOutcomeInput = {
   publish: JobResult;
   published: string;
   verify: JobResult;
+  finalize: JobResult;
 };
 
 export function releaseOutcome(
@@ -18,7 +19,7 @@ export function releaseOutcome(
 
   if (input.mode === "none") {
     if (
-      [input.version, input.pack, input.publish, input.verify].some(
+      [input.version, input.pack, input.publish, input.verify, input.finalize].some(
         (result) => result !== "skipped",
       )
     ) {
@@ -30,7 +31,9 @@ export function releaseOutcome(
   if (input.mode === "version") {
     if (
       input.version !== "success" ||
-      [input.pack, input.publish, input.verify].some((result) => result !== "skipped")
+      [input.pack, input.publish, input.verify, input.finalize].some(
+        (result) => result !== "skipped",
+      )
     ) {
       throw new Error("Changesets versioning did not complete cleanly.");
     }
@@ -46,8 +49,10 @@ export function releaseOutcome(
         "Changesets did not report a new npm publication; inspect npm and repair release metadata before retrying.",
       );
     }
-    if (input.verify !== "success") {
-      throw new Error("The release was not packed, published, and independently verified.");
+    if (input.verify !== "success" || input.finalize !== "success") {
+      throw new Error(
+        "The npm artifact or post-verification GitHub release metadata was not verified.",
+      );
     }
     return "published";
   }
@@ -64,12 +69,14 @@ if (import.meta.main) {
     publish: process.env.PUBLISH_RESULT as JobResult,
     published: process.env.PUBLISHED ?? "",
     verify: process.env.VERIFY_RESULT as JobResult,
+    finalize: process.env.FINALIZE_RESULT as JobResult,
   });
 
   const messages = {
     "no-release": "No release required; no npm publication occurred.",
     versioned: "Changesets Release PR was created or updated; no npm publication occurred.",
-    published: "npm publication and release metadata were independently verified.",
+    published:
+      "The exact npm artifact and post-verification GitHub release metadata were verified.",
   };
   console.log(messages[result]);
 }

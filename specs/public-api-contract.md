@@ -1,74 +1,36 @@
-# v2 native-first API, request context, and cancellation contract
+# Public API, request context, and cancellation contract
 
-Status: approved implementation contract
+Status: current implementation contract
 
-## Canonical handler configuration and matching
+## Composition-time handler entries
 
-Every configured handler uses one public object shape in `chain()` and
-`defineHandler()`:
+Handlers are ordinary executable functions. `ProxyHandler<TContext>` receives `(request, event, context)` and returns a native `NextResponse`, Web `Response`, or no value. Native two-argument `(request, event)` functions remain valid when they return a result supported by the chain.
+
+`chain()` accepts plain functions and configured objects. Configuration stays directly in the composition list:
 
 ```ts
-type HandlerConfig<TContext extends object = object> = {
-  name: string;
-  rules?: {
-    include?: RouteScopeList;
-    exclude?: RouteScopeList;
-    when?: HandlerWhen<TContext>;
-  };
-  timeout?: number;
-  debug?: DebugLevel;
-  onError?: OnErrorHandler<TContext>;
-  handle: NativeProxy<TContext>;
-};
+export default chain([
+  auth,
+  {
+    name: "authentication",
+    handle: auth,
+    rules: { include: "/admin/**", exclude: "/admin/login" },
+    timeout: 500,
+  },
+]);
 ```
 
-`chain([{ name, rules, timeout, debug, onError, handle }])` and
-`chain([defineHandler({ name, rules, timeout, debug, onError, handle })])` have
-identical types and runtime behavior. `defineHandler()` returns this
-configuration unchanged. Native `(request, event)` functions remain valid
-chain entries. The only public runtime exports are `chain()` and
-`defineHandler()`.
+A configured entry requires a non-empty `name` and a function `handle`. Handler options are `rules`, `timeout`, `debug`, and `onError`; there is no nested options wrapper. Runtime validation occurs during chain construction. Malformed entries and tuple entries throw `TypeError`.
 
-Tuple entries and the `ChainScope` type are removed. A configured entry must
-provide a non-empty string `name` and a function `handle`; JavaScript callers
-receive a clear `TypeError` for malformed configured entries or tuple entries.
-Configuration stays flat: rules are under `rules`, and handler options remain
-top-level. Do not add alternate nested configuration shapes or compatibility
-aliases for removed tuple APIs. The obsolete `handler` property is rejected,
-not aliased to `handle`.
+The only runtime export is `chain()`. The public types include `ProxyHandler`, `ProxyContext`, `ChainEntry`, `ChainOptions`, diagnostics, and tracing types. The configured entry type is internal.
 
-The package does not export a continuation helper or token. Handlers return
-native `NextResponse.next()`, `NextResponse.rewrite()`,
-`NextResponse.redirect()`, a terminal Web `Response`, or `undefined`.
-`NextResponse.next()` and successful `NextResponse.rewrite()` continue; a
-redirect or terminal `Response` stops. Ordinary errors may recover with
-`NextResponse.next()`. Timeout, cancellation, and engine-level recovery remain
-terminal-only where specified below.
+The package does not export a continuation helper or token. Handlers return native `NextResponse.next()`, `NextResponse.rewrite()`, `NextResponse.redirect()`, a terminal Web `Response`, or `undefined`. `NextResponse.next()` and successful rewrites continue; redirects and terminal responses stop. Ordinary errors may recover with `NextResponse.next()`. Timeout, cancellation, and engine-level recovery remain terminal-only as specified below.
 
-Request headers use native `NextResponse.next({ request: { headers } })`
-replacement semantics. There is no package request-header policy; the handler
-chooses the forwarded `Headers` set explicitly. Clone the effective request
-headers to preserve values. Omitted headers are intentionally deleted.
-Next.js routing metadata remains separate from outgoing response headers and
-is stripped from terminal responses.
+Request headers use native `NextResponse.next({ request: { headers } })` replacement semantics. There is no package request-header policy; handlers choose the forwarded `Headers` set explicitly. Clone the effective request headers to preserve values. Omitted headers are intentionally deleted. Next.js routing metadata remains separate from outgoing response headers and is stripped from terminal responses.
 
-Next.js `config.matcher` exclusively determines whether the package entrypoint
-runs. Package `rules.include` and `rules.exclude` only filter a handler after
-Next.js invokes the chain; they cannot widen the native matcher. Included
-scopes are ORed, excluded scopes are ORed, and any matching exclusion wins.
-Within a single host/path scope, host and path both must match.
+Next.js `config.matcher` determines whether the package entrypoint runs. Per-handler `rules.include` and `rules.exclude` filter entries only after Next.js invokes the chain; they cannot widen the native matcher. Included scopes are ORed, excluded scopes are ORed, and any matching exclusion wins. Within a single host/path scope, host and path both must match.
 
-Each handler is matched against the active request at its turn: request-header
-overrides from earlier handlers and a rewrite continued by an earlier handler
-are visible to later matching. `RequestMetadata.originalUrl`,
-`originalPathname`, and `originalHostname` continue to describe the initial
-request. Native Next.js matcher behavior remains owned by Next.js and is not
-reimplemented by this package.
-
-This specification records the final v2 decisions for request metadata, handler
-context, cooperative cancellation, timeout handling, diagnostics, and removal of
-application-specific host-folder behavior. It supplements the current API,
-concepts, security, and guide documents.
+Each entry is matched against the active request at its turn: request-header overrides from earlier handlers and a rewrite continued by an earlier handler are visible to later matching. `RequestMetadata.originalUrl`, `originalPathname`, and `originalHostname` continue to describe the initial request. Native Next.js matcher behavior remains owned by Next.js.
 
 ## Public context
 
@@ -89,7 +51,7 @@ type ApplicationContext<TContext extends object> = string extends keyof TContext
   ? never
   : Omit<Partial<TContext>, keyof RequestMetadata | "signal">;
 
-export type HandlerContext<TContext extends object = object> = RequestMetadata &
+export type ProxyContext<TContext extends object = object> = RequestMetadata &
   ApplicationContext<TContext> & {
     readonly signal: AbortSignal;
   };
@@ -105,9 +67,9 @@ The default application context has no application properties. A consumer may
 provide `chain<AppContext>(...)`; those properties are optional until written,
 mutable between handlers, and isolated to one request. No context factory is
 public or required. Reusable descriptors, plain handlers, predicates, and error
-recovery use `HandlerContext<TContext>`.
+recovery use `ProxyContext<TContext>`.
 Application context types use finite keys; broad string index signatures cannot
-coexist soundly with reserved metadata properties and make `HandlerContext<T>`
+coexist soundly with reserved metadata properties and make `ProxyContext<T>`
 resolve to `never`.
 
 The seven reserved properties are `requestId`, `startedAt`, `elapsedMs`,
@@ -139,8 +101,7 @@ Different handlers never share a signal. Successful completion does not abort
 the signal. Owned timers and request-signal listeners are removed when a scope
 settles.
 
-The chain-level v2 option is `timeout`; handler-level `defineHandler({timeout})`
-overrides it. An omitted handler timeout inherits the chain timeout. Zero
+The chain-level `timeout` option sets the default per-handler deadline; a configured entry may override it. An omitted handler timeout inherits the chain timeout. Zero
 disables that timeout. The default is disabled. Values must be finite integers
 from zero through `2_147_483_647` milliseconds; invalid values throw before
 request processing. The timeout covers the predicate and handler together.
@@ -193,30 +154,20 @@ one line; detailed and verbose modes include a request line and handler status.
 Existing color, Unicode, sanitization, truncation, local debug overrides, and
 logger/callback failure isolation remain in force.
 
-## Routing and removed functionality
+## Scope
 
-The package remains a generic native Next.js composition layer. It retains host
+The package is a generic native Next.js composition layer. It retains host
 normalization, wildcard host matching, host/path combinations, native rewrites,
-and request/response composition.
-
-The v2 package removes tenant concepts, host-folder configuration, internal
-host-folder headers, automatic folder prefixes, and their helper module,
-exports, tests, examples, and active documentation. Ordinary user-defined
-handlers remain the way to implement application-specific routing.
-
-## Timeout option migration
-
-The v1 implementation used chain option `ruleTimeoutMs`. The v2 API standardizes
-this as `timeout`, matching the existing handler-level option.
-The v2 major release removes `ruleTimeoutMs`; it is not retained as an alias.
+and request/response composition. Application-specific routing and security
+remain in ordinary user-defined handlers.
 
 ## Runtime and verification boundary
 
-The package keeps zero runtime dependencies and supports its existing Next.js
-15 Middleware and Next.js 16 Proxy integrations. Request and response
-reconstruction must preserve the native request signal. `AbortSignal.any()` is
-not required; cancellation composition uses supported native
-`AbortController`/`AbortSignal` listener APIs.
+The package keeps zero runtime dependencies and declares `next ^16.0.0` as a
+peer dependency. The current runtime fixture uses Next.js 16.4.6. Request and
+response reconstruction preserves the native request signal. `AbortSignal.any()`
+is not required; cancellation composition uses native `AbortController` and
+`AbortSignal` listener APIs.
 
 Tests cover the public handler seam, request isolation, cancellation races,
 timeout recovery, diagnostics, and routing. Packed consumers cover ESM,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   createApplicationState,
-  createHandlerContext,
+  createProxyContext,
   createRequestMetadata,
 } from "../../src/core/context";
 import { NextRequest, NextResponse } from "next/server";
@@ -20,12 +20,12 @@ describe("Context primitives", () => {
     const request = new NextRequest("http://localhost/");
     const metadata = createRequestMetadata(request, "req_test", Date.now(), performance.now());
     const state = createApplicationState();
-    const first = createHandlerContext<{ item?: number }>(
+    const first = createProxyContext<{ item?: number }>(
       metadata,
       state,
       new AbortController().signal,
     );
-    const second = createHandlerContext<{ item?: number }>(
+    const second = createProxyContext<{ item?: number }>(
       metadata,
       state,
       new AbortController().signal,

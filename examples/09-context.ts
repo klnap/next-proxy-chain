@@ -1,17 +1,13 @@
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
 import { NextResponse } from "next/server";
-import { chain as composeChain, defineHandler } from "@klnap/next-proxy-chain";
 
-type Ctx = { user?: string };
+type Context = { localePreference?: "en" | "pl" };
 
-// 3. A rule that reads the context.
-const readSession = defineHandler<Ctx>({
-  name: "read-session",
-  handle: (request, _event, context) => {
-    context.user = request.cookies.get("user")?.value;
-    const response = NextResponse.next();
-    response.headers.set("x-request-id", context.requestId);
-    return response;
-  },
-});
+const readLocalePreference: ProxyHandler<Context> = (request, _event, context) => {
+  context.localePreference = request.cookies.get("locale")?.value === "pl" ? "pl" : "en";
+  const response = NextResponse.next();
+  response.headers.set("x-request-id", context.requestId);
+  return response;
+};
 
-export default composeChain<Ctx>([readSession]);
+export default chain<Context>([readLocalePreference]);

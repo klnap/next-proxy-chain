@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
+import { RefreshProbe } from "../refresh-probe";
 
 export default async function ScenarioPage({ params }: { params: Promise<{ scenario: string }> }) {
   const { scenario } = await params;
@@ -10,8 +11,9 @@ export default async function ScenarioPage({ params }: { params: Promise<{ scena
     new: "The old URL redirected here with status 308.",
     rewritten:
       "The /rewrite request was internally rewritten here, then the rewritten-path handler matched.",
-    login: "The dashboard guard redirected here because the playground-session cookie was absent.",
-    dashboard: "The dashboard guard continued because the playground-session cookie was present.",
+    login: "The routing demo redirected because the playground-session cookie was absent.",
+    dashboard:
+      "The routing demo continued because the synthetic playground-session cookie was present. This is not authentication.",
   };
 
   return (
@@ -32,7 +34,7 @@ export default async function ScenarioPage({ params }: { params: Promise<{ scena
         <dl>
           <dt>Request ID</dt>
           <dd>
-            <code>{requestId ?? "No proxy request ID"}</code>
+            <code id="proxy-request-id">{requestId ?? "No proxy request ID"}</code>
           </dd>
           <dt>Handlers entered</dt>
           <dd>
@@ -50,6 +52,7 @@ export default async function ScenarioPage({ params }: { params: Promise<{ scena
           </dd>
         </dl>
       </section>
+      <RefreshProbe />
       <nav className="links" aria-label="Try another scenario">
         <Link href="/rewrite">Rewrite</Link>
         <Link href="/old">Redirect</Link>

@@ -1,210 +1,198 @@
 # Guides
 
-## Native matcher configuration
+## Use the native matcher and per-handler rules
 
-Keep the Next.js matcher at the entrypoint. Use `rules` to scope one handler:
+Keep `config.matcher` in the Next.js entrypoint. It determines whether the chain is invoked. `rules` filter a configured handler after invocation:
 
 ```ts
-export const config = { matcher: ["/api/:path*"] };
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const verifyApiRequest: ProxyHandler = (request) => {
+  if (!request.headers.get("authorization")) return new Response("Unauthorized", { status: 401 });
+  return NextResponse.next();
+};
 
 export default chain([
   {
     name: "api-auth",
-    rules: {
-      include: "/api/**",
-      exclude: "/api/public/**",
-      when: async (request) => request.headers.has("authorization"),
-    },
-    handle: (request) => verifyApiRequest(request),
+    handle: verifyApiRequest,
+    rules: { include: "/api/**", exclude: "/api/public/**" },
   },
 ]);
+
+export const config = { matcher: ["/api/:path*"] };
 ```
 
-Path strings support `*` for one segment and `**` for zero or more segments. Scope objects can combine `host` and `path`.
+Path strings support `*` for one segment and `**` for zero or more segments. Scopes can combine a host and path. Routing scopes do not authorize a user; enforce access in application code.
 
-## Add, update, and remove request headers
+## Change request headers
 
-Next.js treats the supplied `Headers` as a replacement set. Clone the effective request headers to preserve existing values:
+Next.js treats supplied request headers as a replacement set. Clone the active headers to preserve values:
 
 ```ts
-import { NextResponse } from "next/server";
+const addRequestMetadata: ProxyHandler = (request) => {
+  const headers = new Headers(request.headers);
+  headers.set("x-user-tier", "free");
+  headers.set("x-request-source", "proxy");
+  headers.delete("x-untrusted-client-value");
+  return NextResponse.next({ request: { headers } });
+};
 
-{
-  name: "request-metadata",
-  handle: (request) => {
-    const headers = new Headers(request.headers);
-    headers.set("x-user-tier", "free");
-    headers.set("x-request-source", "proxy");
-    headers.delete("x-untrusted-client-value");
-    return NextResponse.next({ request: { headers } });
-  },
-}
+export default chain([addRequestMetadata]);
 ```
 
-To deliberately replace the entire set, create a new `Headers` instance and add only the values to forward. Headers omitted from that set are removed downstream. A later handler sees the effective result and can clone it before making another change.
+To replace the whole set, create a new `Headers` and add only values to forward. Omitted values are removed downstream. Validate client-controlled values before using them for identity, authorization, host routing, or rewrite decisions.
+
+The chain does not read or buffer request bodies. When request headers change, it materializes a native `NextRequest` from the active request; an unconsumed body remains available downstream. If a handler reads a body, the normal single-use `Request` rules apply. Clone it before reading when multiple handlers need a body stream.
 
 ## Forward a request ID
 
-The chain generates `context.requestId`, but does not forward it automatically:
+The chain creates `context.requestId` but does not forward it automatically:
 
 ```ts
-import { NextResponse } from "next/server";
+const addRequestId: ProxyHandler = (request, _event, context) => {
+  const headers = new Headers(request.headers);
+  headers.set("x-request-id", context.requestId);
+  return NextResponse.next({ request: { headers } });
+};
 
-{
-  name: "request-id",
-  handle: (request, _event, context) => {
-    const headers = new Headers(request.headers);
-    headers.set("x-request-id", context.requestId);
-    return NextResponse.next({ request: { headers } });
-  },
-}
+export default chain([addRequestId]);
 ```
 
-This changes request headers seen by downstream handlers and route code. It does not set a client-facing response header.
+This changes request headers seen by later handlers and route code. It does not set a client-facing response header.
 
 ## Set response headers and cookies
 
-Use the native response object:
+Use the native response object. Continued response headers and cookies are composed; last write wins by default:
 
 ```ts
-import { NextResponse } from "next/server";
+const setHeadersAndCookie: ProxyHandler = () => {
+  const response = NextResponse.next();
+  response.headers.set("x-content-type-options", "nosniff");
+  response.cookies.set("locale", "en");
+  return response;
+};
 
-{
-  name: "security",
-  handle: () => {
-    const response = NextResponse.next();
-    response.headers.set("x-content-type-options", "nosniff");
-    response.cookies.set("locale", "en");
-    return response;
-  },
-}
+export default chain([setHeadersAndCookie]);
 ```
-
-Response headers and cookies are composed across continued handlers. Last write wins by default.
 
 ## Rewrite and continue
 
-A successful rewrite is staged. Later handlers receive the rewritten pathname, while `context.originalPathname` retains the original value:
+A successful rewrite is staged. Later handlers see the rewritten path, while `context.originalPathname` remains the initial path:
 
 ```ts
-import { NextResponse } from "next/server";
+const localize: ProxyHandler = (request) => {
+  if (request.nextUrl.pathname.startsWith("/pl/")) return;
+  return NextResponse.rewrite(new URL(`/pl${request.nextUrl.pathname}`, request.url));
+};
 
-{
-  name: "localized-route",
-  rules: { include: "/**" },
-  handle: (request) => {
-    if (request.nextUrl.pathname.startsWith("/pl/")) return;
-    return NextResponse.rewrite(new URL(`/pl${request.nextUrl.pathname}`, request.url));
-  },
-}
+const setLocaleHeader: ProxyHandler = () => {
+  const response = NextResponse.next();
+  response.headers.set("content-language", "pl");
+  return response;
+};
+
+export default chain([
+  localize,
+  { name: "polish-routes", handle: setLocaleHeader, rules: { include: "/pl/**" } },
+]);
 ```
 
-Internal and external destinations use Next.js's `NextResponse.rewrite()` API. A later redirect or terminal response stops the chain.
+Internal and external destinations use native `NextResponse.rewrite()`. Validate destinations derived from request data. A later redirect or terminal response stops the chain.
 
 ## Redirect
 
-```ts
-import { NextResponse } from "next/server";
+Redirects are terminal. Earlier composed headers and cookies remain on the outgoing response:
 
-{
-  name: "canonical-host",
-  handle: (request) => {
-    if (request.nextUrl.hostname !== "www.example.com") {
-      return NextResponse.redirect(new URL(request.url.replace("://", "://www."), request.url));
-    }
-  },
-}
+```ts
+const canonicalHost: ProxyHandler = (request) => {
+  if (request.nextUrl.hostname !== "www.example.com") {
+    return NextResponse.redirect(
+      new URL(`https://www.example.com${request.nextUrl.pathname}`, request.url),
+    );
+  }
+};
+
+export default chain([canonicalHost]);
 ```
 
-Redirects are terminal. Earlier composed response headers and cookies remain on the outgoing response.
+## Share typed request state
 
-## Share typed context
+Declare reusable handlers as functions and put their execution settings in the chain:
 
 ```ts
 type RequestState = { locale?: "en" | "pl" };
 
-export default chain<RequestState>([
+const detectLocale: ProxyHandler<RequestState> = (request, _event, context) => {
+  context.locale = request.headers.get("accept-language")?.startsWith("pl") ? "pl" : "en";
+};
+
+const addLocaleHeader: ProxyHandler<RequestState> = (_request, _event, context) => {
+  if (!context.locale) return;
+  const response = NextResponse.next();
+  response.headers.set("content-language", context.locale);
+  return response;
+};
+
+export default chain<RequestState>([detectLocale, addLocaleHeader]);
+```
+
+Application fields are optional until initialized. The chain isolates state between requests.
+
+## Set a timeout and pass cancellation
+
+The predicate and handler share the same per-handler deadline. Pass `context.signal` to cancellable APIs:
+
+```ts
+const loadSettings: ProxyHandler = async (_request, _event, context) =>
+  fetchSettings({ signal: context.signal });
+
+export default chain([{ name: "remote-settings", handle: loadSettings, timeout: 500 }]);
+```
+
+Timeout stops later handlers. Synchronous JavaScript and work that ignores the signal cannot be forcibly stopped or undone.
+
+## Recover from errors
+
+For optional work, ordinary errors may continue with native `NextResponse.next()`:
+
+```ts
+export default chain([
   {
-    name: "detect-locale",
-    handle: (request, _event, context) => {
-      context.locale = request.headers.get("accept-language")?.startsWith("pl") ? "pl" : "en";
-    },
-  },
-  {
-    name: "locale-header",
-    handle: (_request, _event, context) => {
-      if (!context.locale) return;
-      const response = NextResponse.next();
-      response.headers.set("content-language", context.locale);
-      return response;
-    },
+    name: "optional-profile",
+    handle: async () => loadOptionalProfile(),
+    onError: () => NextResponse.next(),
   },
 ]);
 ```
 
-Custom context properties may be undefined until initialized. The chain isolates custom state between requests.
-
-## Timeout and cancellation
+For timeout and request cancellation, recovery must be a terminal Web `Response`:
 
 ```ts
-{
-  name: "remote-settings",
-  timeout: 500,
-  handle: async (_request, _event, context) => {
-    return fetchSettings({ signal: context.signal });
+export default chain([
+  {
+    name: "critical-profile",
+    handle: async (_request, _event, context) => loadProfile({ signal: context.signal }),
+    timeout: 500,
+    onError: () => new Response("Service unavailable", { status: 503 }),
   },
-}
+]);
 ```
 
-The handler and its `when` predicate share one timeout. Pass `context.signal` into supported APIs. Timeout stops later handlers; ignored work may continue if it does not honor cancellation.
+Handler-level `onError` takes precedence over chain-level recovery. A continuing recovery skips the handler that failed, so use it only when that work is optional. A security check that cannot complete safely should return a terminal denial or service-unavailable response.
 
-## Error recovery
+## Read diagnostics
 
-For ordinary failures, return native `NextResponse.next()` to continue:
-
-```ts
-{
-  name: "optional-profile",
-  onError: () => NextResponse.next(),
-  handle: async () => loadOptionalProfile(),
-}
-```
-
-For timeout and request cancellation, recovery must return a terminal Web `Response`:
-
-```ts
-{
-  name: "critical-profile",
-  onError: () => new Response("Service unavailable", { status: 503 }),
-  timeout: 500,
-  handle: async (_request, _event, context) => loadProfile({ signal: context.signal }),
-}
-```
-
-Handler-level `onError` takes precedence over chain-level `onError`. An absent recovery response fails closed.
-
-## Diagnostics
-
-Enable readable traces with `debug`:
-
-```ts
-export default chain(handlers, { debug: "detailed" });
-```
-
-Set `debug: "compact"` for a short trace. Compact `reached/total` counts include skipped handlers as reached outcomes, but skipped handlers did not execute their `handle` callback. Handlers after a terminal outcome count only in total.
-
-Use `onTrace` for structured data:
+Set `debug` for readable traces and `onTrace` for structured data:
 
 ```ts
 export default chain(handlers, {
+  debug: "detailed",
   onTrace: (trace) => {
-    console.info({
-      requestId: trace.requestId,
-      outcome: trace.outcome.type,
-      handlers: trace.handlers,
-    });
+    console.info({ requestId: trace.requestId, outcome: trace.outcome.type });
   },
 });
 ```
 
-`tracePath: false` omits only the original request pathname from the top-level trace and formatted request line. It does not hide paths in scope details or sanitized rewrite and redirect destinations; destination query values appear as `?[query]`. Formatted traces and structured traces omit request and response header values, cookie values, raw query values, request bodies, application context values, and raw errors. Display formatting sanitizes and truncates handler names and destinations.
+Compact reached counts include skipped handlers whose scope or predicate was evaluated. `tracePath: false` omits the original path from the top-level trace and formatted request line; paths in scopes and sanitized rewrite or redirect destinations remain visible. Query values, headers, cookies, application context, and raw errors are omitted from built-in diagnostics.

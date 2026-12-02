@@ -1,16 +1,17 @@
+import type { ChainEntry } from "../../src/index";
 import { nextWithResponseHeaders } from "../helpers/native-response";
 import { NextResponse } from "next/server";
 import { describe, expect, it } from "bun:test";
 import type { NextFetchEvent } from "next/server";
 import { NextRequest } from "next/server";
-import { chain as composeChain, defineHandler } from "../../src";
+import { chain as composeChain } from "../../src";
 
 const mockEvent = {} as NextFetchEvent;
 
 describe("Next.js 16 Integration: proxy.ts cycle", () => {
   it("composes host-based routing rules in Next.js 16 conventions", async () => {
     type Context = { tier?: string };
-    const hostRouter = defineHandler<Context>({
+    const hostRouter: ChainEntry<Context> = {
       name: "host-router",
       handle: (req, _event, ctx) => {
         const hostname = req.headers.get("host")?.split(":")[0];
@@ -32,15 +33,15 @@ describe("Next.js 16 Integration: proxy.ts cycle", () => {
         }
         return NextResponse.next();
       },
-    });
+    };
 
-    const rateLimitProxy = defineHandler<Context>({
+    const rateLimitProxy: ChainEntry<Context> = {
       name: "rate-limit",
       rules: { include: { host: [/^admin\.platform\.com$/, /^store\.platform\.com$/] } },
       handle: (_req, _event, ctx) => {
         return nextWithResponseHeaders({ "x-rate-limit-tier": ctx.tier ?? "standard" });
       },
-    });
+    };
 
     const proxy = composeChain<Context>([hostRouter, rateLimitProxy]);
 

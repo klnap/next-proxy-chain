@@ -1,5 +1,5 @@
 import type { NextFetchEvent, NextRequest } from "next/server";
-import type { HandlerContext } from "../context";
+import type { ProxyContext } from "../context";
 
 export type DebugLevel = false | true | "compact" | "detailed" | "verbose";
 export type NormalizedDebugLevel = false | "compact" | "detailed" | "verbose";
@@ -93,5 +93,5 @@ export type TraceCallback = (trace: ChainTrace) => void | Promise<void>;
 export type HandlerWhen<TContext extends object = object> = (
   request: NextRequest,
   event: NextFetchEvent,
-  context: HandlerContext<TContext>,
+  context: ProxyContext<TContext>,
 ) => boolean | Promise<boolean>;

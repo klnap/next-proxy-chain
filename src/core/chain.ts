@@ -1,25 +1,33 @@
 import { executeChain } from "./engine";
 import { toHandlerRule } from "./handler";
-import type { ChainOptions, HandlerConfig, HandlerFn, HandlerRule, NativeProxy } from "./types";
+import type {
+  ChainOptions,
+  ConfiguredHandler,
+  HandlerFn,
+  HandlerRule,
+  ProxyHandler,
+} from "./types";
 
 /** One entry of chain(): a native handler or configured handler. */
 export type ChainEntry<TContext extends object = object> =
-  | NativeProxy<TContext>
-  | HandlerConfig<TContext>;
+  | ProxyHandler<TContext>
+  | ConfiguredHandler<TContext>;
 
 /** Adapts a native (req, event) handler to the internal (req, ctx, event) rule signature. */
-function fromNative<TContext extends object>(handle: NativeProxy<TContext>): HandlerRule<TContext> {
+function fromNative<TContext extends object>(
+  handle: ProxyHandler<TContext>,
+): HandlerRule<TContext> {
   const run: HandlerFn<TContext> = (req, ctx, event) => handle(req, event, ctx);
   const name = handle.name && handle.name !== "proxy" ? handle.name : undefined;
   return { run, name };
 }
 
 function toEntry<TContext extends object>(entry: ChainEntry<TContext>): HandlerRule<TContext> {
-  if (typeof entry === "function") return fromNative(entry as NativeProxy<TContext>);
+  if (typeof entry === "function") return fromNative(entry);
   if (Array.isArray(entry)) {
     throw new TypeError("[proxy-chain] tuple entries are not supported; use a configured handler");
   }
-  if (entry && typeof entry === "object") return toHandlerRule(entry as HandlerConfig<TContext>);
+  if (entry && typeof entry === "object") return toHandlerRule(entry);
   throw new TypeError("[proxy-chain] chain entries must be native handlers or configured handlers");
 }
 

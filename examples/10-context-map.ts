@@ -1,24 +1,17 @@
 import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
 import { NextResponse } from "next/server";
 
-type Context = { session?: { user: string } };
+type Context = { routeGroup?: "api" | "page" };
 
-async function verifySession(_token: string | undefined): Promise<Context["session"]> {
-  // Replace with the application's server-side session verification.
-  return undefined;
-}
-
-const readSession: ProxyHandler<Context> = async (request, _event, context) => {
-  context.session = await verifySession(request.cookies.get("session")?.value);
-  return NextResponse.next();
+const classifyRequest: ProxyHandler<Context> = (request, _event, context) => {
+  context.routeGroup = request.nextUrl.pathname.startsWith("/api/") ? "api" : "page";
 };
 
-const requireUser: ProxyHandler<Context> = (request, _event, context) => {
-  if (!context.session) return NextResponse.redirect(new URL("/login", request.url));
-  return NextResponse.next();
+const setRouteGroup: ProxyHandler<Context> = (_request, _event, context) => {
+  if (!context.routeGroup) return;
+  const response = NextResponse.next();
+  response.headers.set("x-route-group", context.routeGroup);
+  return response;
 };
 
-export default chain<Context>([
-  readSession,
-  { name: "require-user", handle: requireUser, rules: { include: "/dashboard/**" } },
-]);
+export default chain<Context>([classifyRequest, setRouteGroup]);

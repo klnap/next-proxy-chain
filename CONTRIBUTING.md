@@ -14,6 +14,30 @@ The checks cover formatting, linting, typechecking, tests, the dual ESM/CJS buil
 Are the Types Wrong. CI also packs the package, installs that tarball in isolated consumers, and
 tests its types and runtime against the supported Next.js and Node.js versions.
 
+## Production verification and benchmark
+
+Install the frozen Bun dependencies, Playwright Chromium, and OpenSSL, then run:
+
+```sh
+bun run verify:production
+```
+
+The runner builds and packs the package, installs that artifact in the production Next.js fixture,
+and runs HTTP and browser acceptance. Its A/B/C benchmark first checks equivalent native, manual,
+and `chain()` rewrite/header/cookie behavior. It warms each mode, then collects three interleaved
+runs of 300 requests per mode at concurrency 1 and 12. The JSON report retains latency samples,
+percentiles, throughput, server CPU/RSS and per-batch heap/external memory, host pressure, run order,
+errors, package identity, and runtime versions. Pooled p99 values are estimates and must be read
+with the sample count and between-run variation. These local comparisons are diagnostic, not a
+deployment capacity guarantee. To run only the benchmark:
+
+```sh
+NPC_BENCHMARK_ONLY=1 bun run verify:production
+```
+
+Set `NPC_CROSS_BROWSER=1` to include Firefox and WebKit when their binaries and host libraries are
+available. The runner keeps generated files in the OS temporary directory.
+
 Add a changeset for consumer-visible changes:
 
 ```sh

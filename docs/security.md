@@ -10,24 +10,7 @@
 
 ## Authentication
 
-The package runs your authentication check; it does not perform one. A present cookie does not prove a session. Verify the session or token in trusted server code:
-
-```ts
-import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
-import { NextResponse } from "next/server";
-
-const requireSession: ProxyHandler = async (request) => {
-  const session = await verifySession(request.cookies.get("session")?.value);
-  if (!session) return NextResponse.redirect(new URL("/login", request.url));
-  return NextResponse.next();
-};
-
-export default chain([
-  { name: "require-session", handle: requireSession, rules: { include: "/dashboard/**" } },
-]);
-```
-
-`verifySession` is application-owned. Proxy runs before the route, so route handlers must still authorize access to returned data.
+The package does not authenticate users. A cookie's presence is not proof of a session: verify identity and permissions using application-owned server logic. Proxy runs before a route and is not the only security boundary; Route Handlers, Server Actions, and data access must authorize protected operations themselves.
 
 Server Functions (Server Actions) use POST requests to their route. Excluding that route from `config.matcher` also skips those calls. Enforce authorization inside each Server Function.
 
@@ -69,7 +52,7 @@ Handlers may use native `NextResponse.rewrite()` for internal or external destin
 ## Response headers and cookies
 
 - Headers from continuing handlers merge onto the final response. `last-write-wins` is the default.
-- Cookies use name, domain, and path identity. A later cookie with the same identity replaces an earlier one by default.
+- Cookies use name, domain, effective path, and partitioned status for identity. A later cookie with the same identity replaces an earlier one by default.
 - Next.js routing headers are stripped from terminal and recovery responses. For valid native `NextResponse.next()` and `NextResponse.rewrite()` results, the chain preserves the control metadata Next.js needs; Next.js may consume, transform, or expose framework headers at its HTTP boundary. The package does not treat client-supplied control-looking headers as trusted routing instructions.
 
 ## Diagnostics and privacy

@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 const apiKeyCheck: ProxyHandler = (request) => {
   const expectedKey = process.env.INTERNAL_API_KEY;
@@ -17,21 +17,10 @@ const apiKeyCheck: ProxyHandler = (request) => {
   return NextResponse.next();
 };
 
-// Placeholder. Replace with a server-side session check. A cookie that is merely present proves nothing.
-function isAdminSession(_request: NextRequest): boolean {
-  return false;
-}
-
-const adminOnly: ProxyHandler = (request) => {
-  if (!isAdminSession(request)) return NextResponse.redirect(new URL("/login", request.url));
-  return NextResponse.next();
-};
-
 export default chain([
   {
     name: "api-key",
     handle: apiKeyCheck,
     rules: { include: "/api/**", exclude: "/api/public/**" },
   },
-  { name: "admin-only", handle: adminOnly, rules: { include: "/settings/**" } },
 ]);

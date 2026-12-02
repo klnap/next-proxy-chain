@@ -5,7 +5,9 @@ import { validateSecurityException } from "../../scripts/security-exception";
 
 const read = (path: string) => readFileSync(join(import.meta.dir, "../..", path), "utf8");
 const exception = JSON.parse(read("security/exceptions/5.0.0.json"));
+const exception501 = JSON.parse(read("security/exceptions/5.0.1.json"));
 const baselineRaw = read("security/audit-results/5.0.0-bun-audit.json");
+const baseline501Raw = read("security/audit-results/5.0.1-bun-audit.json");
 const rawStderr = read("security/audit-results/5.0.0-bun-audit.stderr");
 const rawExitCode = read("security/audit-results/5.0.0-bun-audit.exit-code");
 const lockRaw = read("bun.lock");
@@ -14,6 +16,7 @@ const changesetPath = join(import.meta.dir, "../..", ".changeset/clear-proxies-c
 const changesetText = existsSync(changesetPath)
   ? read(".changeset/clear-proxies-compose.md")
   : undefined;
+const changeset501Text = read(".changeset/native-docs-clarify.md");
 const changelogText = read("CHANGELOG.md");
 
 const args = (overrides: Record<string, unknown> = {}) => ({
@@ -107,5 +110,50 @@ describe("release-scoped npm/tar security exception", () => {
     expect(() => validateSecurityException(args({ releaseEnvironment: "4.0.0" }))).toThrow(
       "not enabled for this release",
     );
+  });
+
+  it("accepts a separate patch-release exception with the same exact baseline and original expiry", () => {
+    expect(exception501.expiresAt).toBe(exception.expiresAt);
+    expect(
+      validateSecurityException(
+        args({
+          releaseEnvironment: "5.0.1",
+          exception: exception501,
+          changesetText: changeset501Text,
+          baselineRaw: baseline501Raw,
+          currentRaw: baseline501Raw,
+        }),
+      ),
+    ).toHaveLength(19);
+  });
+
+  it("accepts the 5.0.1 release candidate after Changesets consumes the patch Changeset", () => {
+    expect(
+      validateSecurityException(
+        args({
+          releaseEnvironment: "5.0.1",
+          exception: exception501,
+          packageManifest: { ...packageManifest, version: "5.0.1" },
+          changesetText: undefined,
+          changelogText: `## 5.0.1\n${changelogText}`,
+          baselineRaw: baseline501Raw,
+          currentRaw: baseline501Raw,
+        }),
+      ),
+    ).toHaveLength(19);
+  });
+
+  it("rejects widening the 5.0.1 exception expiry", () => {
+    expect(() =>
+      validateSecurityException(
+        args({
+          releaseEnvironment: "5.0.1",
+          exception: { ...exception501, expiresAt: "2026-12-17T00:00:00Z" },
+          changesetText: changeset501Text,
+          baselineRaw: baseline501Raw,
+          currentRaw: baseline501Raw,
+        }),
+      ),
+    ).toThrow("invalid validity window");
   });
 });

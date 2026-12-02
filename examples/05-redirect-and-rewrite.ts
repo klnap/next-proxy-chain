@@ -1,15 +1,14 @@
 import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
 import { NextResponse } from "next/server";
 
-const localeRewrite: ProxyHandler = (request) => {
-  const { pathname } = request.nextUrl;
-  if (pathname.startsWith("/pl/")) return undefined;
-  return NextResponse.rewrite(new URL(`/pl${pathname}`, request.url));
+const legacyRewrite: ProxyHandler = (request) => {
+  if (request.nextUrl.pathname !== "/legacy") return;
+  return NextResponse.rewrite(new URL("/new", request.url));
 };
 
-const plOnly: ProxyHandler = () => {
+const newRouteHeader: ProxyHandler = () => {
   const response = NextResponse.next();
-  response.headers.set("content-language", "pl");
+  response.headers.set("x-route-version", "new");
   return response;
 };
 
@@ -22,8 +21,8 @@ const legacyRedirect: ProxyHandler = (request) => {
 
 export default chain([
   legacyRedirect,
-  localeRewrite,
-  { name: "polish-content", handle: plOnly, rules: { include: "/pl/**" } },
+  legacyRewrite,
+  { name: "new-route-header", handle: newRouteHeader, rules: { include: "/new" } },
 ]);
 
 export const config = {

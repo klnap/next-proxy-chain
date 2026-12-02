@@ -8,16 +8,17 @@ Keep `config.matcher` in the Next.js entrypoint. It determines whether the chain
 import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
 import { NextResponse } from "next/server";
 
-const verifyApiRequest: ProxyHandler = (request) => {
-  if (!request.headers.get("authorization")) return new Response("Unauthorized", { status: 401 });
-  return NextResponse.next();
+const addRequestId: ProxyHandler = (_request, _event, context) => {
+  const response = NextResponse.next();
+  response.headers.set("x-request-id", context.requestId);
+  return response;
 };
 
 export default chain([
   {
-    name: "api-auth",
-    handle: verifyApiRequest,
-    rules: { include: "/api/**", exclude: "/api/public/**" },
+    name: "api-request-id",
+    handle: addRequestId,
+    rules: { include: "/api/**", exclude: "/api/health" },
   },
 ]);
 
@@ -31,9 +32,12 @@ Path strings support `*` for one segment and `**` for zero or more segments. Sco
 Next.js treats supplied request headers as a replacement set. Clone the active headers to preserve values:
 
 ```ts
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
 const addRequestMetadata: ProxyHandler = (request) => {
   const headers = new Headers(request.headers);
-  headers.set("x-user-tier", "free");
+  headers.set("x-request-class", "standard");
   headers.set("x-request-source", "proxy");
   headers.delete("x-untrusted-client-value");
   return NextResponse.next({ request: { headers } });
@@ -51,6 +55,9 @@ The chain does not read or buffer request bodies. When request headers change, i
 The chain creates `context.requestId` but does not forward it automatically:
 
 ```ts
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
 const addRequestId: ProxyHandler = (request, _event, context) => {
   const headers = new Headers(request.headers);
   headers.set("x-request-id", context.requestId);
@@ -67,10 +74,13 @@ This changes request headers seen by later handlers and route code. It does not 
 Use the native response object. Continued response headers and cookies are composed; last write wins by default:
 
 ```ts
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
 const setHeadersAndCookie: ProxyHandler = () => {
   const response = NextResponse.next();
   response.headers.set("x-content-type-options", "nosniff");
-  response.cookies.set("locale", "en");
+  response.cookies.set("display-mode", "compact", { path: "/", sameSite: "lax" });
   return response;
 };
 
@@ -82,20 +92,23 @@ export default chain([setHeadersAndCookie]);
 A successful rewrite is staged. Later handlers see the rewritten path, while `context.originalPathname` remains the initial path:
 
 ```ts
-const localize: ProxyHandler = (request) => {
-  if (request.nextUrl.pathname.startsWith("/pl/")) return;
-  return NextResponse.rewrite(new URL(`/pl${request.nextUrl.pathname}`, request.url));
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const rewriteLegacy: ProxyHandler = (request) => {
+  if (request.nextUrl.pathname !== "/legacy") return;
+  return NextResponse.rewrite(new URL("/new", request.url));
 };
 
-const setLocaleHeader: ProxyHandler = () => {
+const setRouteHeader: ProxyHandler = () => {
   const response = NextResponse.next();
-  response.headers.set("content-language", "pl");
+  response.headers.set("x-route-version", "new");
   return response;
 };
 
 export default chain([
-  localize,
-  { name: "polish-routes", handle: setLocaleHeader, rules: { include: "/pl/**" } },
+  rewriteLegacy,
+  { name: "new-route", handle: setRouteHeader, rules: { include: "/new" } },
 ]);
 ```
 
@@ -106,10 +119,13 @@ Internal and external destinations use native `NextResponse.rewrite()`. Validate
 Redirects are terminal. Earlier composed headers and cookies remain on the outgoing response:
 
 ```ts
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
 const canonicalHost: ProxyHandler = (request) => {
   if (request.nextUrl.hostname !== "www.example.com") {
     return NextResponse.redirect(
-      new URL(`https://www.example.com${request.nextUrl.pathname}`, request.url),
+      new URL(`${request.nextUrl.pathname}${request.nextUrl.search}`, "https://www.example.com"),
     );
   }
 };
@@ -122,72 +138,50 @@ export default chain([canonicalHost]);
 Declare reusable handlers as functions and put their execution settings in the chain:
 
 ```ts
-type RequestState = { locale?: "en" | "pl" };
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
 
-const detectLocale: ProxyHandler<RequestState> = (request, _event, context) => {
-  context.locale = request.headers.get("accept-language")?.startsWith("pl") ? "pl" : "en";
+type RequestState = { routeGroup?: "api" | "page" };
+
+const classifyRequest: ProxyHandler<RequestState> = (request, _event, context) => {
+  context.routeGroup = request.nextUrl.pathname.startsWith("/api/") ? "api" : "page";
 };
 
-const addLocaleHeader: ProxyHandler<RequestState> = (_request, _event, context) => {
-  if (!context.locale) return;
+const addRouteGroupHeader: ProxyHandler<RequestState> = (_request, _event, context) => {
+  if (!context.routeGroup) return;
   const response = NextResponse.next();
-  response.headers.set("content-language", context.locale);
+  response.headers.set("x-route-group", context.routeGroup);
   return response;
 };
 
-export default chain<RequestState>([detectLocale, addLocaleHeader]);
+export default chain<RequestState>([classifyRequest, addRouteGroupHeader]);
 ```
 
 Application fields are optional until initialized. The chain isolates state between requests.
 
 ## Set a timeout and pass cancellation
 
-The predicate and handler share the same per-handler deadline. Pass `context.signal` to cancellable APIs:
-
-```ts
-const loadSettings: ProxyHandler = async (_request, _event, context) =>
-  fetchSettings({ signal: context.signal });
-
-export default chain([{ name: "remote-settings", handle: loadSettings, timeout: 500 }]);
-```
-
-Timeout stops later handlers. Synchronous JavaScript and work that ignores the signal cannot be forcibly stopped or undone.
+Set `timeout` on an entry to bound how long the chain waits for its predicate and handler. They share the same per-handler deadline. Pass `context.signal` to native cancellable work such as `fetch`; ignored signals cannot forcibly stop JavaScript or undo its side effects.
 
 ## Recover from errors
 
-For optional work, ordinary errors may continue with native `NextResponse.next()`:
-
-```ts
-export default chain([
-  {
-    name: "optional-profile",
-    handle: async () => loadOptionalProfile(),
-    onError: () => NextResponse.next(),
-  },
-]);
-```
-
-For timeout and request cancellation, recovery must be a terminal Web `Response`:
-
-```ts
-export default chain([
-  {
-    name: "critical-profile",
-    handle: async (_request, _event, context) => loadProfile({ signal: context.signal }),
-    timeout: 500,
-    onError: () => new Response("Service unavailable", { status: 503 }),
-  },
-]);
-```
-
-Handler-level `onError` takes precedence over chain-level recovery. A continuing recovery skips the handler that failed, so use it only when that work is optional. A security check that cannot complete safely should return a terminal denial or service-unavailable response.
+Handler-level `onError` takes precedence over chain-level recovery. For ordinary errors, `NextResponse.next()` or a successful rewrite continues after the failed handler; use this only when skipping that work is safe. For timeout, cancellation, and engine failures, recovery must be a terminal Web `Response`. A security check that cannot complete safely should fail with a terminal response, and protected application operations must still enforce authorization themselves.
 
 ## Read diagnostics
 
 Set `debug` for readable traces and `onTrace` for structured data:
 
 ```ts
-export default chain(handlers, {
+import { chain, type ProxyHandler } from "@klnap/next-proxy-chain";
+import { NextResponse } from "next/server";
+
+const addRequestId: ProxyHandler = (_request, _event, context) => {
+  const response = NextResponse.next();
+  response.headers.set("x-request-id", context.requestId);
+  return response;
+};
+
+export default chain([addRequestId], {
   debug: "detailed",
   onTrace: (trace) => {
     console.info({ requestId: trace.requestId, outcome: trace.outcome.type });
@@ -196,3 +190,17 @@ export default chain(handlers, {
 ```
 
 Compact reached counts include skipped handlers whose scope or predicate was evaluated. `tracePath: false` omits the original path from the top-level trace and formatted request line; paths in scopes and sanitized rewrite or redirect destinations remain visible. Query values, headers, cookies, application context, and raw errors are omitted from built-in diagnostics.
+
+## TypeScript `NodeNext` resolution
+
+In a tested Next.js 16.4.6 consumer, TypeScript `NodeNext` reports a `next/server` subpath resolution error both with and without this package. The native Next.js-only consumer has the same issue; `Bundler` resolution works. If your project requires `NodeNext`, map the subpath to the installed declaration file:
+
+```json
+{
+  "compilerOptions": {
+    "paths": {
+      "next/server": ["./node_modules/next/server.d.ts"]
+    }
+  }
+}
+```

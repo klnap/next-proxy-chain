@@ -296,7 +296,8 @@ jobs:
           const spec = `${pkg.name}@${pkg.version}`;
           const expectedIntegrity = `sha512-${Buffer.from(process.env.EXPECTED_TARBALL_SHA512, "hex").toString("base64")}`;
           if (expectedIntegrity !== process.env.EXPECTED_TARBALL_INTEGRITY) throw new Error("Packed tarball SHA-512 outputs do not agree.");
-          const integrity = JSON.parse(execFileSync("npm", ["view", spec, "dist.integrity", "--json"], { encoding: "utf8" }));
+          const integrityOutput = JSON.parse(execFileSync("npm", ["view", spec, "dist.integrity", "--json"], { encoding: "utf8" }));
+          const integrity = Array.isArray(integrityOutput) ? integrityOutput[0] : integrityOutput;
           if (integrity !== process.env.EXPECTED_TARBALL_INTEGRITY) throw new Error(`npm integrity for ${spec} does not match the exact packed artifact.`);
           // npm 12 wraps `view <pkg> dist-tags` output in an array; npm 11 returns the object.
           const distTagsOutput = JSON.parse(execFileSync("npm", ["view", pkg.name, "dist-tags", "--json"], { encoding: "utf8" }));

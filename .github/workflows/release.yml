@@ -355,4 +355,6 @@ jobs:
           echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
           test "$(./node_modules/.bin/npm --version)" = "12.2.3"
 
+      - run: node scripts/await-registry.mjs
+
       - run: node scripts/release.mjs audit

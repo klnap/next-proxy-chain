@@ -1,0 +1,419 @@
+{
+  "schemaVersion": 1,
+  "package": "@klnap/next-proxy-chain",
+  "sourceVersion": "5.0.1",
+  "releaseVersion": "5.0.2",
+  "approvedAt": "2026-12-04T00:00:00Z",
+  "expiresAt": "2026-12-16T00:00:00Z",
+  "maxValidityDays": 14,
+  "approval": "Explicit maintainer authorization in the owner-approved exception contract dated 2026-12-04; scope limited to the 5.0.2 publication.",
+  "policy": "Temporary release-only risk acceptance, not a finding of safety. Remove immediately when compatible remediation is available. Expiry and any audit, dependency, lockfile, candidate, or advisory-set change fail closed.",
+  "changeset": {
+    "path": ".changeset/consolidate-readme-docs.md",
+    "sha256": "16edb005f869fdca16c2b409f2786f05b85d0271db9d4d0ba260dbdabef5b1d5",
+    "package": "@klnap/next-proxy-chain",
+    "bump": "patch",
+    "proposedVersion": "5.0.2"
+  },
+  "auditBaseline": {
+    "path": "security/audit-results/5.0.2-bun-audit.json",
+    "rawStderrPath": "security/audit-results/5.0.2-bun-audit.stderr",
+    "rawExitCodePath": "security/audit-results/5.0.2-bun-audit.exit-code",
+    "command": "bun audit --json",
+    "exitCode": 1,
+    "uniqueAdvisories": 24,
+    "high": 19,
+    "moderate": 4,
+    "low": 1,
+    "rawReportSha256": "40837764b8a30ecda981c3467d1445e610a97bf3f4ec81b42a4c1274e472e2b1",
+    "lockSha256": "70b7fcb5f49fd8116f5cd0e9bbe3ad2681badc52d828c70041254b85da6173f0",
+    "compareAllFindingsExactly": true
+  },
+  "exposure": {
+    "releaseTool": "npm 12.2.3 is a pinned development/release tool. CI uses npm pack and installs the exact local tarball with lifecycle scripts disabled. The release workflow checks its version, verifies the immutable packed artifact path and SHA-512/SRI, then publishes that artifact in a separately permissioned GitHub OIDC job. Post-publication verification installs the exact registry package with lifecycle scripts disabled and verifies registry integrity, provenance, and signature before release metadata is created.",
+    "limitation": "The lockfile resolves npm/tar@7.5.23 while the embedded bundled npm tar installed from npm@12.2.3 is 7.5.22. Both versions are covered by the same 19 reviewed high advisories. Exposure is confined to the pinned release tooling as described above; it does not eliminate archive-parser risk.",
+    "remediation": "No compatible remediation exists on 2026-12-04. npm 12.2.3 (latest npm) and every npm 11.21.x and 12.x release bundle tar 7.5.22 or 7.5.x below 8.0.0 via bundleDependencies; a root override does not reach the bundled copy. No npm release bundles tar 8. The exception is temporary and must be removed when an npm release bundles a fixed tar."
+  },
+  "advisories": [
+    {
+      "id": "GHSA-25mm-r35j-6hgm",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.5.22 <8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-3wwj-8j6r-q339",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.5.5 <8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-4pf9-5fpx-xmr6",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.5.5 <8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-6wwr-g865-f46r",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.5.22 <8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-72fp-85cc-g945",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.5.22 <8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-7c32-79xj-j3jp",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.2",
+      "fixedVersions": [
+        "8.0.2"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-98v3-7xjr-fg83",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.5.22 <8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-9hmx-4f52-v64x",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-ffhw-4r4q-5cwv",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-gvrf-jx37-rjv5",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-hqgx-p3r3-2cfg",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-jmj2-9c5q-vw73",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.5.5 <8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-mhqm-9wj8-w7r4",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-mpg7-vg3p-wc3m",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-ph3c-p786-j4rp",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.0.0 <7.5.24",
+      "fixedVersions": [
+        "7.5.24"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-qv2w-fc3h-pm27",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-rgjp-p5j7-w36x",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": ">=7.5.0 <8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-wpwg-r92p-fjjh",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    },
+    {
+      "id": "GHSA-xm6h-2993-3ch9",
+      "package": "tar",
+      "severity": "high",
+      "lockfileVersion": "7.5.23",
+      "installedOrBundledVersions": [
+        "7.5.22",
+        "7.5.23"
+      ],
+      "vulnerableRange": "<8.0.0",
+      "fixedVersions": [
+        "8.0.0"
+      ],
+      "dependencyPaths": [
+        "@klnap/next-proxy-chain (devDependency npm@12.2.3) > bundled npm dependency tar@7.5.22",
+        "npm@12.2.3 > libnpmdiff@9.0.5 > bundled tar@7.5.22",
+        "npm@12.2.3 > node-gyp@13.1.0 > bundled tar@7.5.22",
+        "npm@12.2.3 > pacote@22.0.1 > bundled tar@7.5.22"
+      ]
+    }
+  ]
+}

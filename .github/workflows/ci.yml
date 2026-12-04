@@ -41,7 +41,7 @@ jobs:
       - name: Validate release-scoped security exception
         id: security_exception
         env:
-          SECURITY_EXCEPTION_RELEASE: 5.0.1
+          SECURITY_EXCEPTION_RELEASE: 5.0.2
         run: bun scripts/security-exception.ts
 
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
@@ -164,7 +164,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Enforce security audit and release-scoped exception
         env:
-          SECURITY_EXCEPTION_RELEASE: 5.0.1
+          SECURITY_EXCEPTION_RELEASE: 5.0.2
         run: bun scripts/security-exception.ts
       - uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
         with:

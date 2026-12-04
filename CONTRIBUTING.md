@@ -11,8 +11,9 @@ bun run check
 ```
 
 The checks cover formatting, linting, typechecking, tests, the dual ESM/CJS build, `publint`, and
-Are the Types Wrong. CI also packs the package, installs that tarball in isolated consumers, and
-tests its types and runtime against the supported Next.js and Node.js versions.
+Are the Types Wrong. CI also packs the package, type-checks it in an isolated Next.js 16.4.6
+consumer, runs the runtime fixture on Node.js 24, and smoke-tests the packed CommonJS consumer on
+Node.js 20.9, 22, 24, and 26.
 
 ## Production verification and benchmark
 

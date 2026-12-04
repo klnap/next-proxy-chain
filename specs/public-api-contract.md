@@ -171,6 +171,6 @@ is not required; cancellation composition uses native `AbortController` and
 
 Tests cover the public handler seam, request isolation, cancellation races,
 timeout recovery, diagnostics, and routing. Packed consumers cover ESM,
-CommonJS, TypeScript, and the supported Next.js versions. Live runtime
+CommonJS, and TypeScript against Next.js 16.4.6, the only Next.js version CI verifies. Live runtime
 compatibility is reported separately from mocked `NextRequest` tests; client
 disconnect behavior is not claimed unless verified in a live runtime.

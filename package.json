@@ -1,7 +1,7 @@
 {
   "name": "@klnap/next-proxy-chain",
   "version": "5.0.1",
-  "description": "Composable proxy and middleware for Next.js.",
+  "description": "A type-safe, composable proxy chain for Next.js.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/klnap/next-proxy-chain.git"
@@ -24,12 +24,12 @@
     "nextjs16",
     "next-proxy",
     "proxy",
-    "next-middleware",
     "middleware",
-    "middleware-chain",
     "request-pipeline",
     "chain",
-    "edge"
+    "nextjs-proxy",
+    "proxy-chain",
+    "typescript"
   ],
   "files": [
     "dist/index.cjs",
@@ -38,13 +38,7 @@
     "dist/index.js",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE",
-    "llms.txt",
-    "docs/api.md",
-    "docs/concepts.md",
-    "docs/guides.md",
-    "docs/security.md",
-    "docs/migration.md"
+    "LICENSE"
   ],
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.ts",

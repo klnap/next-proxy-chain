@@ -15,7 +15,7 @@ function extractMeaningfulName(value: string | undefined): string | undefined {
 
 /**
  * Strips sticky and global flags (g, y) from RegExp instances.
- * On Edge runtimes, compiled regex instances can be shared across requests;
+ * In a long-lived runtime, compiled regex instances can be shared across requests;
  * sticky and global flags mutate stateful indices, causing non-deterministic matching.
  */
 export function toStatelessRegExp(re: RegExp): RegExp {

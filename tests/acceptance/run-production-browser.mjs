@@ -581,18 +581,10 @@ async function productionCompositionBenchmark(base, packageIdentity) {
 
 try {
   await mkdir(packageStage, { recursive: true });
-  for (const file of [
-    "package.json",
-    "tsconfig.json",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE",
-    "llms.txt",
-  ]) {
+  for (const file of ["package.json", "tsconfig.json", "README.md", "CHANGELOG.md", "LICENSE"]) {
     await cp(join(root, file), join(packageStage, file));
   }
   await cp(join(root, "src"), join(packageStage, "src"), { recursive: true });
-  await cp(join(root, "docs"), join(packageStage, "docs"), { recursive: true });
   await symlink(resolvedRootModules, join(packageStage, "node_modules"), "junction");
   await mkdir(join(packageStage, "dist"), { recursive: true });
   await writeFile(join(packageStage, "dist/index.js"), "// stale artifact sentinel\n");

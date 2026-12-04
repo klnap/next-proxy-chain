@@ -54,13 +54,13 @@ The package declares `next` `^16.0.0` as a peer dependency and requires Node.js 
 
 Handlers run in array order. Each handler returns one of these values:
 
-| Handler returns                        | Chain behavior                                                                         |
-| -------------------------------------- | -------------------------------------------------------------------------------------- |
-| `undefined`, `null`, or no value       | Continue to the next handler. Native Next.js handlers may return `null`.               |
-| `NextResponse.next()`                  | Compose response headers and cookies, then continue.                                   |
-| Successful `NextResponse.rewrite(url)` | Stage the rewrite and continue. Later handlers see the rewritten path.                 |
-| `NextResponse.redirect(url)`           | Stop and redirect.                                                                     |
-| Terminal Web `Response`                | Stop and return the response.                                                          |
+| Handler returns                        | Chain behavior                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| `undefined`, `null`, or no value       | Continue to the next handler. Native Next.js handlers may return `null`. |
+| `NextResponse.next()`                  | Compose response headers and cookies, then continue.                     |
+| Successful `NextResponse.rewrite(url)` | Stage the rewrite and continue. Later handlers see the rewritten path.   |
+| `NextResponse.redirect(url)`           | Stop and redirect.                                                       |
+| Terminal Web `Response`                | Stop and return the response.                                            |
 
 Only Next.js `NextResponse` routing responses are read as continuation or rewrite instructions. A plain `Response` stays terminal, including one with Next.js routing headers. A rewrite with a non-success status is also terminal. Native Next.js routes a `NextResponse.rewrite()` with a custom non-success status from its rewrite header. The chain strips that routing header from the terminal response, so it cannot route unexpectedly.
 
@@ -98,11 +98,9 @@ const addRequestMetadata: ProxyHandler = (request, _event, context) => {
 export default chain([addRequestMetadata]);
 ```
 
-The chain creates `context.requestId` but does not forward it automatically. The example above forwards it to later handlers and route code. It does not set a client-facing response header.
+The chain creates `context.requestId` but does not forward it automatically; the example forwards it to later handlers and route code. To replace the whole set, create a new `Headers` and add only the values to forward. Request headers stay separate from client-facing response headers.
 
-To replace the whole set, create a new `Headers` and add only the values to forward. Omitted values are removed downstream. Request headers stay separate from client-facing response headers.
-
-The chain does not read or buffer request bodies. When request headers change, it builds a native `NextRequest` from the active request, and an unconsumed body remains available downstream. A handler that reads a body follows the normal single-use `Request` rules. Clone the request before reading when several handlers need the body. Terminal response streams are returned without buffering.
+The chain does not read or buffer request bodies. An unconsumed body stays available downstream. Clone the request before reading when several handlers need the body.
 
 ### Response headers and cookies
 
@@ -189,8 +187,6 @@ export default chain([
 ]);
 ```
 
-Validate any rewrite or redirect destination derived from request data before passing it on.
-
 ## Scopes and matching
 
 Next.js `config.matcher` is the outer filter. It decides whether the `proxy.ts` entrypoint runs. Handler `rules` run only after that invocation and cannot widen the native matcher. Keep `config.matcher` in the entrypoint:
@@ -204,8 +200,7 @@ export const config = { matcher: ["/api/:path*"] };
 - Paths are matched decoded and without a trailing slash. `/%61dmin/users` matches as `/admin/users`. Malformed percent encoding returns `400 Bad Request` before any handler runs.
 - Host scopes use the effective `host` header, falling back to `x-forwarded-host` when `host` is missing. Comparison ignores case, ports, and trailing dots. A wildcard matches one DNS label.
 - An optional `when(request, event, context)` predicate may return a boolean or `Promise<boolean>`. It runs after scope matching and shares the handler's timeout.
-- Matching uses the active request at each handler's turn. A continued rewrite or native request-header replacement affects later matching, but original metadata stays unchanged.
-- A rewrite changes the path only. Host scopes keep matching the original host.
+- Matching uses the active request at each handler's turn. Continued rewrites and request-header replacements affect later matching. Host scopes keep the original host after a rewrite.
 
 Scopes select when a handler runs. They do not authenticate users or authorize requests. Keep authorization checks in application code.
 
@@ -241,36 +236,18 @@ export default chain([
 ]);
 ```
 
-Reusable functions can stay unconfigured. Use `ChainEntry` to type a stored list that mixes functions and configured entries:
-
-```ts
-import { chain, type ChainEntry, type ProxyHandler } from "@klnap/next-proxy-chain";
-import { NextResponse } from "next/server";
-
-const addRequestId: ProxyHandler = (_request, _event, context) => {
-  const response = NextResponse.next();
-  response.headers.set("x-request-id", context.requestId);
-  return response;
-};
-
-const entries: ChainEntry[] = [
-  addRequestId,
-  { name: "api-request-id", handle: addRequestId, rules: { include: "/api/**" } },
-];
-
-export default chain(entries);
-```
+Reusable functions can stay unconfigured. To type a stored list that mixes functions and configured entries, use `ChainEntry<TContext>`.
 
 Configured entries accept these options:
 
-| Entry option | Meaning                                                                                         |
-| ------------ | ----------------------------------------------------------------------------------------------- |
-| `name`       | Required, non-empty identifier for the entry. Shown in diagnostics after sanitization.          |
-| `handle`     | Required `ProxyHandler` function.                                                               |
+| Entry option | Meaning                                                                                                  |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `name`       | Required, non-empty identifier for the entry. Shown in diagnostics after sanitization.                   |
+| `handle`     | Required `ProxyHandler` function.                                                                        |
 | `rules`      | `include`, `exclude`, and an optional `when` predicate. See [Scopes and matching](#scopes-and-matching). |
-| `timeout`    | Per-handler deadline in milliseconds. Takes precedence over the chain `timeout`.               |
-| `debug`      | Diagnostic level for this entry.                                                                |
-| `onError`    | Error recovery for this entry. Takes precedence over chain-level `onError`.                     |
+| `timeout`    | Per-handler deadline in milliseconds. Takes precedence over the chain `timeout`.                         |
+| `debug`      | Diagnostic level for this entry.                                                                         |
+| `onError`    | Error recovery for this entry. Takes precedence over chain-level `onError`.                              |
 
 `chain(entries, options)` accepts these chain options:
 
@@ -290,28 +267,28 @@ The package exports the types `ProxyHandler`, `ProxyContext`, `RequestMetadata`,
 
 ## Errors and timeouts
 
-A handler's `timeout` is its execution budget in milliseconds. `0` disables the timeout. A handler value takes precedence over the chain value. The `when` predicate shares the handler's budget. On timeout, the chain aborts the execution signal and stops waiting. It cannot stop JavaScript that ignores the signal. Cooperative handlers pass `context.signal` to cancellable work such as `fetch`. Work scheduled with `event.waitUntil()` keeps its native Next.js lifecycle and is not supervised by the timeout.
+A handler's `timeout` is its execution budget in milliseconds. `0` disables it, and a handler value takes precedence over the chain value. The `when` predicate shares that budget. On timeout, the chain aborts the execution signal and stops waiting. It cannot stop JavaScript that ignores the signal, so pass `context.signal` to cancellable work such as `fetch`. `event.waitUntil()` work is not supervised by the timeout.
 
-Handler-level `onError` takes precedence over chain-level recovery. Recovery accepted for each failure type:
+Handler-level `onError` takes precedence over chain-level recovery. Accepted recovery and the outcome without it, by failure type:
 
-| Failure                                  | Recovery accepted                                                                 | Without recovery                                                              |
-| ---------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Ordinary handler error                   | `NextResponse.next()` or a successful rewrite continues after the failed handler. Another `Response` is terminal. | Fails closed with `500`.                                                      |
-| Timeout                                  | Terminal Web `Response` only. Continuation and rewrite are rejected.               | Returns `500`. Ignored work may continue.                                     |
-| Request cancellation                     | Terminal Web `Response` only. Continuation and rewrite are rejected.               | Stops the chain and hands a native `NextResponse.next()` to Next.js. Not fail-closed. |
-| Engine failure                           | Terminal Web `Response` only. Continuation and rewrite are rejected.               | Returns `500`.                                                                |
+| Failure                | Recovery accepted                                                                                                 | Without recovery                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Ordinary handler error | `NextResponse.next()` or a successful rewrite continues after the failed handler. Another `Response` is terminal. | Fails closed with `500`.                                                              |
+| Timeout                | Terminal Web `Response` only. Continuation and rewrite are rejected.                                              | Returns `500`. Ignored work may continue.                                             |
+| Request cancellation   | Terminal Web `Response` only. Continuation and rewrite are rejected.                                              | Stops the chain and hands a native `NextResponse.next()` to Next.js. Not fail-closed. |
+| Engine failure         | Terminal Web `Response` only. Continuation and rewrite are rejected.                                              | Returns `500`.                                                                        |
 
 A recovery value of `undefined`, `void`, `null`, or an unsupported return fails closed with `500`. Continuation or rewrite recovery for a timeout, cancellation, or engine failure would resume routing past the failed step, so it is rejected.
 
 ## Diagnostics and privacy
 
-Logs and traces are disabled by default. Set `debug` for readable output and `onTrace` for structured data. The formatted trace includes one outcome per handler. Compact reached counts include handlers skipped because their scope or predicate was evaluated. Handlers after a terminal response count only toward the total. `onTrace` receives the request ID, outcome, timing, and handler details.
+Logs and traces are disabled by default. Set `debug` for readable output, with one outcome per handler. Compact reached counts include handlers skipped because their scope or predicate was evaluated. `onTrace` receives the request ID, outcome, timing, and handler details.
 
 Built-in diagnostics omit request and response header values, cookie values, request bodies, query values, application context values, and raw errors. Redirect and rewrite query values appear as `?[query]`. Handler names and scope strings are sanitized and length-limited before display.
 
 Pathnames can contain personal data. `tracePath: false` removes only the original request pathname from the top-level structured trace and the formatted request line. It does not hide paths in matched scope details or in sanitized rewrite and redirect destinations.
 
-Treat traces as operational data. Logger callbacks can persist them beyond the request. The package cannot control retention, access, or ordering across processes.
+Treat traces as operational data. Logger callbacks can persist them beyond the request. `originalUrl` can contain sensitive query values, so do not log it without redaction.
 
 The strict override probe checks whether `NextResponse.next()` encodes Next.js request-header override metadata. It runs once per module instance. A failed probe logs a warning by default. `strictOverrideCheck: true` throws during chain construction instead. The package does not emulate unsupported Next.js behavior.
 
@@ -322,8 +299,8 @@ The strict override probe checks whether `NextResponse.next()` encodes Next.js r
 ### Trust boundaries
 
 - **Request data is untrusted.** Paths, queries, cookies, headers, and hosts can be set by clients.
-- **Handlers are trusted code.** A handler can set request headers and response headers, set cookies, stop the chain, or rewrite a path.
-- **Upstream responses are data.** Relayed response headers pass through, except Next.js routing metadata, which is stripped from terminal responses.
+- **Handlers are trusted code.** A handler can set headers and cookies, stop the chain, or rewrite a path.
+- **Upstream responses are data.** Relayed headers pass through, except Next.js routing metadata.
 
 ### Authentication and authorization are application-owned
 
@@ -343,9 +320,7 @@ The `host` header comes from the client or a proxy and is not trusted by default
 
 ### Request headers
 
-There is no package-level header allowlist or blocklist. Handler code chooses which headers to forward. Validate any client-controlled value before using it for identity, authorization, host routing, or rewrite decisions. A forwarded header is not trusted merely because Proxy set it, because clients may reach a route directly.
-
-The chain reads Next.js's override metadata to reconstruct the request for later handlers. Request overrides stay separate from outgoing response headers. Next.js routing metadata is stripped from terminal and error-recovered responses, so transport instructions are not forwarded as ordinary response headers.
+There is no package-level header allowlist or blocklist. Handler code chooses what to forward. Validate client-controlled values before using them for identity, authorization, host routing, or rewrite decisions. Clients may reach a route directly, so a forwarded header is not trusted merely because Proxy set it.
 
 ### External rewrites
 
@@ -353,29 +328,22 @@ In the verified Next.js 16.4.6 production fixture, an external rewrite destinati
 
 ### Response headers, cookies, and routing metadata
 
-Headers from continuing handlers merge onto the final response. Cookies use the identity described in [Response headers and cookies](#response-headers-and-cookies). A later cookie with the same identity replaces an earlier one by default.
-
-For valid native `NextResponse.next()` and `NextResponse.rewrite()` results, the chain preserves the control metadata Next.js needs. Next.js may consume, transform, or expose framework headers at its HTTP boundary. The package does not treat client-supplied control-looking headers as trusted routing instructions.
+Continuing headers merge onto the final response, and cookies follow the identity in [Response headers and cookies](#response-headers-and-cookies). Routing metadata is stripped from terminal and recovered responses. The package does not treat client-supplied control-looking headers as trusted routing instructions.
 
 ### Fail-open recovery
 
 Continuing recovery skips the handler that failed. It is an explicit fail-open choice for that handler. Use it only for optional work, and avoid chain-level continuation when security gates are present. Return a terminal `401`, `403`, or `503` when a security handler cannot complete safely.
 
-A timed-out gate cannot rewrite a request past later handlers, because timeout recovery accepts only terminal responses. This is a routing guarantee, not an authorization guarantee. Without cancellation recovery, the chain hands a native `NextResponse.next()` to Next.js, which may continue downstream routing after a client disconnect. That handoff is not fail-closed.
+A timed-out gate cannot rewrite a request past later handlers. This is a routing guarantee, not an authorization guarantee.
 
 ### Rewrites and redirects
 
 Validate every destination derived from request data. Do not pass an untrusted redirect or rewrite target through without checking its origin and allowed paths.
 
-### Context and traces
-
-Each request gets isolated context. Built-in request metadata is immutable. `originalUrl` can contain sensitive query values, so do not log or forward it without redaction. Context values never enter built-in diagnostics.
-
 ## Compatibility
 
-- Peer dependency: `next` `^16.0.0`. Use a security-patched Next.js release.
-- Node.js 20.9 or newer is required.
-- Proxy is a Node.js-runtime feature in Next.js 16. Proxy does not accept a `runtime` setting, and this package is Node-only.
+- Peer dependency: `next` `^16.0.0`. Use a security-patched Next.js release. Node.js 20.9 or newer is required.
+- Proxy is Node-only. Next.js 16 Proxy does not accept a `runtime` setting.
 - Verified in CI: Next.js 16.4.6 on Node.js 24, with the runtime fixture. The packed consumer is smoke-tested on Node.js 20.9, 22, 24, and 26.
 - Unverified: Next.js 15 Middleware and other runtimes. Other Next.js versions are not claimed.
 - Modules: ESM and CommonJS builds, with TypeScript declarations for both.

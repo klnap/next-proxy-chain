@@ -106,7 +106,7 @@ jobs:
 
       - name: Revalidate release-scoped dependency exception
         env:
-          SECURITY_EXCEPTION_RELEASE: 5.0.1
+          SECURITY_EXCEPTION_RELEASE: 5.0.2
         run: bun scripts/security-exception.ts
 
       - name: Check release identity before packing

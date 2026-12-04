@@ -38,13 +38,7 @@
     "dist/index.js",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE",
-    "llms.txt",
-    "docs/api.md",
-    "docs/concepts.md",
-    "docs/guides.md",
-    "docs/security.md",
-    "docs/migration.md"
+    "LICENSE"
   ],
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.ts",

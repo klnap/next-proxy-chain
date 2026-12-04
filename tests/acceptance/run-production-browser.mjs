@@ -581,13 +581,7 @@ async function productionCompositionBenchmark(base, packageIdentity) {
 
 try {
   await mkdir(packageStage, { recursive: true });
-  for (const file of [
-    "package.json",
-    "tsconfig.json",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE",
-  ]) {
+  for (const file of ["package.json", "tsconfig.json", "README.md", "CHANGELOG.md", "LICENSE"]) {
     await cp(join(root, file), join(packageStage, file));
   }
   await cp(join(root, "src"), join(packageStage, "src"), { recursive: true });

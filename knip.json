@@ -9,6 +9,7 @@
         "scripts/await-registry.{mjs,d.mts}",
         "scripts/release.{mjs,d.mts}",
         "scripts/*.ts",
+        "tests/acceptance/retain-artifact.{mjs,d.mts}",
         "tests/acceptance/verify-runtime.mjs",
         "tests/acceptance/next16-app/**/*.{ts,tsx,mjs}",
         "tests/consumer/*.{cjs,cts,mjs,mts}",

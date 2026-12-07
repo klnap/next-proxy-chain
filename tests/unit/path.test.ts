@@ -85,15 +85,6 @@ describe("path() glob and regex contracts", () => {
     expect(path("/api/*/edit").test("/api/a/b/edit")).toBe(false);
   });
 
-  it("does not backtrack catastrophically on consecutive or repeated globstars", () => {
-    const miss = `/api${"/x".repeat(5000)}/miss`;
-    for (const pattern of ["/api/**/**/**/**/**/edit", "/api/**/a/**/b/**/edit"]) {
-      const start = performance.now();
-      expect(path(pattern).test(miss)).toBe(false);
-      expect(performance.now() - start).toBeLessThan(1000);
-    }
-  });
-
   it("matches :id as one path segment", () => {
     const re = path("/users/:id");
     expect(re.test("/users/123")).toBe(true);

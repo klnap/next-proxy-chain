@@ -184,6 +184,38 @@ try {
     terminalResponse.headers.getSetCookie().some((cookie) => cookie.startsWith("route=terminal")),
   );
 
+  for (const matched of [
+    "/gs/edit",
+    "/gs/a/b/edit",
+    "/gs-root",
+    "/x/y/gs-root",
+    "/gs-all",
+    "/gs-all/a/b",
+  ]) {
+    const response = await fetch(`${baseUrl}${matched}`);
+    assert.equal(response.status, 202, `include globstar matches ${matched}`);
+    assert.equal(await response.text(), "globstar");
+  }
+  for (const [missed, status] of [
+    ["/gs", 200],
+    ["/gs/editor", 404],
+    ["/gs/edit/more", 404],
+  ]) {
+    const response = await fetch(`${baseUrl}${missed}`);
+    assert.equal(response.status, status, `include globstar skips ${missed}`);
+    assert.notEqual(await response.text(), "globstar");
+  }
+  for (const included of ["/gsx", "/gsx/a", "/gsx/a/b"]) {
+    const response = await fetch(`${baseUrl}${included}`);
+    assert.equal(response.status, 203, `scope includes ${included}`);
+    assert.equal(await response.text(), "globstar-scoped");
+  }
+  for (const excluded of ["/gsx/skip", "/gsx/a/skip"]) {
+    const response = await fetch(`${baseUrl}${excluded}`);
+    assert.equal(response.status, 404, `exclude globstar skips ${excluded}`);
+    assert.notEqual(await response.text(), "globstar-scoped");
+  }
+
   const authRejected = await fetch(`${baseUrl}/auth`, { headers: { cookie: "session=invalid" } });
   assert.equal(authRejected.status, 401);
   assert.equal(await authRejected.text(), "unauthorized");

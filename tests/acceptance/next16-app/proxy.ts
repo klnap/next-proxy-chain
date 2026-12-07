@@ -174,6 +174,16 @@ const composedProxy = chain(
         ),
     },
     {
+      name: "globstar-include",
+      rules: { include: ["/gs/**/edit", "/**/gs-root", "/gs-all/**/**"] },
+      handle: () => new Response("globstar", { status: 202 }),
+    },
+    {
+      name: "globstar-exclude",
+      rules: { include: "/gsx/**", exclude: "/gsx/**/skip" },
+      handle: () => new Response("globstar-scoped", { status: 203 }),
+    },
+    {
       name: "slow-gate",
       rules: { include: ["/admin", "/admin/**"] },
       timeout: 50,

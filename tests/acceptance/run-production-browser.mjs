@@ -588,17 +588,13 @@ try {
   await symlink(resolvedRootModules, join(packageStage, "node_modules"), "junction");
   await mkdir(join(packageStage, "dist"), { recursive: true });
   await writeFile(join(packageStage, "dist/index.js"), "// stale artifact sentinel\n");
-  const npmCli = join(root, "node_modules/npm/bin/npm-cli.js");
-  const packOutput = execFileSync(
-    process.execPath,
-    [npmCli, "pack", "--json", "--pack-destination", temporary],
-    {
-      cwd: packageStage,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit"],
-    },
-  );
-  const jsonStart = packOutput.lastIndexOf("\n{");
+  const packOutput = execFileSync("npm", ["pack", "--json", "--pack-destination", temporary], {
+    cwd: packageStage,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  // npm 11 prints an array and npm 12 an object; lifecycle output precedes either.
+  const jsonStart = Math.max(packOutput.lastIndexOf("\n["), packOutput.lastIndexOf("\n{"));
   assert.notEqual(jsonStart, -1, `npm pack did not return JSON metadata:\n${packOutput}`);
   const packMetadata = JSON.parse(packOutput.slice(jsonStart + 1));
   const packed = Array.isArray(packMetadata)
@@ -822,22 +818,24 @@ try {
     assert.equal(response.status, 202, `include globstar matches ${matched}`);
     assert.equal(await response.text(), "globstar");
   }
-  for (const missed of ["/gs", "/gs/editor", "/gs/edit/more"]) {
-    assert.notEqual(
-      (await fetch(`${base}${missed}`)).status,
-      202,
-      `include globstar skips ${missed}`,
-    );
+  for (const [missed, status] of [
+    ["/gs", 200],
+    ["/gs/editor", 404],
+    ["/gs/edit/more", 404],
+  ]) {
+    const response = await fetch(`${base}${missed}`);
+    assert.equal(response.status, status, `include globstar skips ${missed}`);
+    assert.notEqual(await response.text(), "globstar");
   }
   for (const included of ["/gsx", "/gsx/a", "/gsx/a/b"]) {
-    assert.equal((await fetch(`${base}${included}`)).status, 203, `scope includes ${included}`);
+    const response = await fetch(`${base}${included}`);
+    assert.equal(response.status, 203, `scope includes ${included}`);
+    assert.equal(await response.text(), "globstar-scoped");
   }
   for (const excluded of ["/gsx/skip", "/gsx/a/skip"]) {
-    assert.notEqual(
-      (await fetch(`${base}${excluded}`)).status,
-      203,
-      `exclude globstar skips ${excluded}`,
-    );
+    const response = await fetch(`${base}${excluded}`);
+    assert.equal(response.status, 404, `exclude globstar skips ${excluded}`);
+    assert.notEqual(await response.text(), "globstar-scoped");
   }
   assert.equal((await fetch(`${base}/timeout`)).status, 504);
   assert.equal((await fetch(`${base}/error`)).status, 500);

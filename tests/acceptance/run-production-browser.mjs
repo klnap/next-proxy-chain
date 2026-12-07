@@ -810,6 +810,35 @@ try {
   const nullResponse = await fetch(`${base}/native-null`);
   assert.equal((await nullResponse.json()).continued, "true", "null continues to the next handler");
   assert.equal((await fetch(`${base}/terminal`)).status, 202);
+  for (const matched of [
+    "/gs/edit",
+    "/gs/a/b/edit",
+    "/gs-root",
+    "/x/y/gs-root",
+    "/gs-all",
+    "/gs-all/a/b",
+  ]) {
+    const response = await fetch(`${base}${matched}`);
+    assert.equal(response.status, 202, `include globstar matches ${matched}`);
+    assert.equal(await response.text(), "globstar");
+  }
+  for (const missed of ["/gs", "/gs/editor", "/gs/edit/more"]) {
+    assert.notEqual(
+      (await fetch(`${base}${missed}`)).status,
+      202,
+      `include globstar skips ${missed}`,
+    );
+  }
+  for (const included of ["/gsx", "/gsx/a", "/gsx/a/b"]) {
+    assert.equal((await fetch(`${base}${included}`)).status, 203, `scope includes ${included}`);
+  }
+  for (const excluded of ["/gsx/skip", "/gsx/a/skip"]) {
+    assert.notEqual(
+      (await fetch(`${base}${excluded}`)).status,
+      203,
+      `exclude globstar skips ${excluded}`,
+    );
+  }
   assert.equal((await fetch(`${base}/timeout`)).status, 504);
   assert.equal((await fetch(`${base}/error`)).status, 500);
   assert.equal((await fetch(base)).headers.get("x-proxy-chain"), "active");

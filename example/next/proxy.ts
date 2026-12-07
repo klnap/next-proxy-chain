@@ -488,6 +488,16 @@ const composedProxy = chain<AppContext>(
         new Response(`Recovered from handler error: ${String(error)}`, { status: 500 }),
     },
     { name: "cancellation-demo", handle: cancellationDemo, rules: { include: "/cancel" } },
+    {
+      name: "globstar-include",
+      rules: { include: ["/gs/**/edit", "/**/gs-root", "/gs-all/**/**"] },
+      handle: () => new Response("globstar", { status: 202 }),
+    },
+    {
+      name: "globstar-exclude",
+      rules: { include: "/gsx/**", exclude: "/gsx/**/skip" },
+      handle: () => new Response("globstar-scoped", { status: 203 }),
+    },
     mark("end-of-chain"),
   ],
   {

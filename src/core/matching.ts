@@ -88,24 +88,36 @@ function compileRegexPath(pattern: RegExp): RegExp {
   return toStatelessRegExp(new RegExp(`${start}(?:${source})${end}`, pattern.flags));
 }
 
+/**
+ * An internal `**` owns its leading separator, so it can match zero segments.
+ * `(?:/[^/]*)*` consumes each segment deterministically, which keeps backtracking linear.
+ */
+function segmentsToPattern(segments: string[]): string {
+  return segments.map((s) => (s === "**" ? "(?:/[^/]*)*" : `/${segmentToRegex(s)}`)).join("");
+}
+
 function compileStringPath(pattern: string): RegExp {
   const normalized = (pattern.startsWith("/") ? pattern : `/${pattern}`).replace(/\/$/, "") || "/";
-  const segments = normalized === "/" ? [] : normalized.slice(1).split("/");
+  // Adjacent globstars are equivalent to one and would otherwise multiply backtracking paths.
+  const segments =
+    normalized === "/"
+      ? []
+      : normalized
+          .slice(1)
+          .split("/")
+          .filter((s, i, all) => s !== "**" || all[i - 1] !== "**");
   const last = segments[segments.length - 1];
-  const trailingStar = last === "*";
-  const trailingGlobstar = last === "**";
+  const prefix = segmentsToPattern(segments.slice(0, -1));
 
   let pathPattern: string;
   if (normalized === "/") {
     pathPattern = "/";
-  } else if (trailingStar) {
-    const prefix = segments.slice(0, -1).map(segmentToRegex).join("/");
-    pathPattern = prefix ? `/${prefix}/[^/]+` : `/[^/]+`;
-  } else if (trailingGlobstar) {
-    const prefix = segments.slice(0, -1).map(segmentToRegex).join("/");
-    pathPattern = prefix ? `/${prefix}(?:/[\\s\\S]*)?` : `/(?:[\\s\\S]*)?`;
+  } else if (last === "*") {
+    pathPattern = `${prefix}/[^/]+`;
+  } else if (last === "**") {
+    pathPattern = prefix ? `${prefix}(?:/[\\s\\S]*)?` : `/(?:[\\s\\S]*)?`;
   } else {
-    pathPattern = `/${segments.map(segmentToRegex).join("/")}`;
+    pathPattern = segmentsToPattern(segments);
   }
 
   return new RegExp(`^${pathPattern}$`);

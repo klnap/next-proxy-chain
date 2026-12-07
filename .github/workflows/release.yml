@@ -99,15 +99,15 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Use the pinned npm CLI
+      - name: Record Node and external npm toolchain versions
         run: |
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          test "$(./node_modules/.bin/npm --version)" = "12.2.3"
+          node --version
+          npm --version
+          NPM_CLI="$(readlink -f "$(command -v npm)")"
+          NPM_ROOT="$(dirname "$(dirname "$NPM_CLI")")"
+          NPM_ROOT="$NPM_ROOT" node -e 'const path = require("node:path"); const root = process.env.NPM_ROOT; const npm = require(path.join(root, "package.json")); const tar = require(path.join(root, "node_modules/tar/package.json")); console.log("External npm " + npm.version + "; bundled tar " + tar.version);'
 
-      - name: Revalidate release-scoped dependency exception
-        env:
-          SECURITY_EXCEPTION_RELEASE: 5.0.2
-        run: bun scripts/security-exception.ts
+      - run: bun audit --audit-level=high
 
       - name: Check release identity before packing
         env:
@@ -242,10 +242,13 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Use the pinned npm CLI
+      - name: Record Node and external npm toolchain versions
         run: |
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          test "$(./node_modules/.bin/npm --version)" = "12.2.3"
+          node --version
+          npm --version
+          NPM_CLI="$(readlink -f "$(command -v npm)")"
+          NPM_ROOT="$(dirname "$(dirname "$NPM_CLI")")"
+          NPM_ROOT="$NPM_ROOT" node -e 'const path = require("node:path"); const root = process.env.NPM_ROOT; const npm = require(path.join(root, "package.json")); const tar = require(path.join(root, "node_modules/tar/package.json")); console.log("External npm " + npm.version + "; bundled tar " + tar.version);'
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -313,10 +316,13 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Use the pinned npm CLI
+      - name: Record Node and external npm toolchain versions
         run: |
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          test "$(./node_modules/.bin/npm --version)" = "12.2.3"
+          node --version
+          npm --version
+          NPM_CLI="$(readlink -f "$(command -v npm)")"
+          NPM_ROOT="$(dirname "$(dirname "$NPM_CLI")")"
+          NPM_ROOT="$NPM_ROOT" node -e 'const path = require("node:path"); const root = process.env.NPM_ROOT; const npm = require(path.join(root, "package.json")); const tar = require(path.join(root, "node_modules/tar/package.json")); console.log("External npm " + npm.version + "; bundled tar " + tar.version);'
 
       # Publication can be accepted before npm serves the packument and provenance. The wait never republishes.
       - run: node scripts/await-registry.mjs
@@ -350,10 +356,13 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Use the pinned npm CLI
+      - name: Record Node and external npm toolchain versions
         run: |
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          test "$(./node_modules/.bin/npm --version)" = "12.2.3"
+          node --version
+          npm --version
+          NPM_CLI="$(readlink -f "$(command -v npm)")"
+          NPM_ROOT="$(dirname "$(dirname "$NPM_CLI")")"
+          NPM_ROOT="$NPM_ROOT" node -e 'const path = require("node:path"); const root = process.env.NPM_ROOT; const npm = require(path.join(root, "package.json")); const tar = require(path.join(root, "node_modules/tar/package.json")); console.log("External npm " + npm.version + "; bundled tar " + tar.version);'
 
       - run: node scripts/await-registry.mjs
 

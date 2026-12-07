@@ -13,7 +13,6 @@
       "!**/dist",
       "!**/coverage",
       "!**/bun.lock",
-      "!security/audit-results",
       "!**/.changeset/*.md"
     ]
   },

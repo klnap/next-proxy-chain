@@ -88,27 +88,40 @@ function compileRegexPath(pattern: RegExp): RegExp {
   return toStatelessRegExp(new RegExp(`${start}(?:${source})${end}`, pattern.flags));
 }
 
+const SKIP_SEGMENTS = "(?:/[^/]*)*";
+const SKIP_SEGMENTS_LAZY = "(?:/[^/]*)*?";
+
+/**
+ * Splits the segments on `**` and compiles the blocks in between. An internal `**` owns its
+ * leading separator, so it matches zero or more segments. A block that is followed by another
+ * `**` matches at its earliest position inside an atomic lookahead, which is exact for
+ * fixed-length blocks and stops separated globstars from backtracking against each other.
+ * The final block is anchored by the caller and backtracks over a single skip only.
+ */
+function segmentsToPattern(segments: string[]): string {
+  const blocks: string[][] = [[]];
+  for (const segment of segments) {
+    if (segment === "**") blocks.push([]);
+    else blocks[blocks.length - 1]?.push(`/${segmentToRegex(segment)}`);
+  }
+  let out = blocks[0]?.join("") ?? "";
+  for (let i = 1, group = 0; i < blocks.length; i++) {
+    const block = blocks[i]?.join("") ?? "";
+    if (i < blocks.length - 1) out += `(?=(${SKIP_SEGMENTS_LAZY}${block}))\\${++group}`;
+    else if (block) out += `${SKIP_SEGMENTS}${block}`;
+    else out += out ? "(?:/[\\s\\S]*)?" : "/(?:[\\s\\S]*)?";
+  }
+  return out;
+}
+
 function compileStringPath(pattern: string): RegExp {
   const normalized = (pattern.startsWith("/") ? pattern : `/${pattern}`).replace(/\/$/, "") || "/";
-  const segments = normalized === "/" ? [] : normalized.slice(1).split("/");
-  const last = segments[segments.length - 1];
-  const trailingStar = last === "*";
-  const trailingGlobstar = last === "**";
-
-  let pathPattern: string;
-  if (normalized === "/") {
-    pathPattern = "/";
-  } else if (trailingStar) {
-    const prefix = segments.slice(0, -1).map(segmentToRegex).join("/");
-    pathPattern = prefix ? `/${prefix}/[^/]+` : `/[^/]+`;
-  } else if (trailingGlobstar) {
-    const prefix = segments.slice(0, -1).map(segmentToRegex).join("/");
-    pathPattern = prefix ? `/${prefix}(?:/[\\s\\S]*)?` : `/(?:[\\s\\S]*)?`;
-  } else {
-    pathPattern = `/${segments.map(segmentToRegex).join("/")}`;
-  }
-
-  return new RegExp(`^${pathPattern}$`);
+  // Adjacent globstars are equivalent to one and would otherwise multiply backtracking paths.
+  const segments = normalized
+    .slice(1)
+    .split("/")
+    .filter((s, i, all) => s !== "**" || all[i - 1] !== "**");
+  return new RegExp(`^${normalized === "/" ? "/" : segmentsToPattern(segments)}$`);
 }
 
 /**

@@ -328,6 +328,8 @@ function benchmarkSetCookies(headers) {
       : [];
 }
 
+let serverOutput = () => "";
+
 async function fetchBenchmarkMode(base, mode, requestId) {
   const response = await fetch(`${base}/b/composition-workload?mode=${mode}&sample=${requestId}`, {
     cache: "no-store",
@@ -336,7 +338,12 @@ async function fetchBenchmarkMode(base, mode, requestId) {
       "x-bench-caller": "identical-input",
     },
   });
-  assert.equal(response.status, 200);
+  if (response.status !== 200) {
+    const body = (await response.text()).slice(0, 2_000);
+    assert.fail(
+      `benchmark mode=${mode} sample=${requestId} returned ${response.status}: ${body}\n${serverOutput().slice(-6_000)}`,
+    );
+  }
   const observation = {
     status: response.status,
     responseHeader: response.headers.get("x-bench-response"),
@@ -711,6 +718,7 @@ try {
     },
   );
   const { base, output: nextOutput } = await startNext(port, externalOrigin);
+  serverOutput = nextOutput;
   if (!benchmarkOnly) {
     secureBase = await startTlsProxy(
       tlsPort,
@@ -991,11 +999,10 @@ try {
       const chainPrefetchRequest = waitForPrefetch(["/rewrite", "/rewritten"]);
       await page.goto(base);
       await page.getByRole("link", { name: /Rewrite/u }).hover();
-      const chainPrefetchedPayload = await chainPrefetchRequest;
-      assert.ok(
-        (await chainPrefetchedPayload.response())?.ok(),
-        "chain rewrite target prefetch succeeds",
-      );
+      const chainPrefetchResponse = await (await chainPrefetchRequest).response();
+      assert.ok(chainPrefetchResponse?.ok(), "chain rewrite target prefetch succeeds");
+      // Headers arrive before the body; the click must wait for the full payload to finish.
+      assert.equal(await chainPrefetchResponse.finished(), null, "chain prefetch body completes");
       const chainBeforeNavigation = countNavigationRequests("/rewrite");
       await page.getByRole("link", { name: /Rewrite/u }).click();
       await page.getByRole("heading", { name: "Rewritten" }).waitFor();
@@ -1017,11 +1024,9 @@ try {
       const nativePrefetchRequest = waitForPrefetch(["/native-rewrite", "/rewritten"]);
       await page.goto(base);
       await page.getByRole("link", { name: /Native rewrite/u }).hover();
-      const nativePrefetchedPayload = await nativePrefetchRequest;
-      assert.ok(
-        (await nativePrefetchedPayload.response())?.ok(),
-        "native rewrite target prefetch succeeds",
-      );
+      const nativePrefetchResponse = await (await nativePrefetchRequest).response();
+      assert.ok(nativePrefetchResponse?.ok(), "native rewrite target prefetch succeeds");
+      assert.equal(await nativePrefetchResponse.finished(), null, "native prefetch body completes");
       const nativeBeforeNavigation = countNavigationRequests("/native-rewrite");
       await page.getByRole("link", { name: /Native rewrite/u }).click();
       await page.getByRole("heading", { name: "Rewritten" }).waitFor();

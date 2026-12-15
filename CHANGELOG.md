@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.0.4
+
+### Patch Changes
+
+- 8171f36: Link the runnable playground and the typed examples separately and clarify maintenance status.
+
 ## 5.0.3
 
 ### Patch Changes

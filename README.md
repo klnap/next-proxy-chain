@@ -4,6 +4,10 @@ A type-safe, composable proxy chain for Next.js.
 
 Compose multiple proxy handlers into a single, ordered execution chain.
 
+**Maintenance status:** Feature development is complete.
+
+Run the [Next.js playground](https://github.com/klnap/next-proxy-chain/tree/main/example) to try the chain in an app, or browse the [tested TypeScript examples](https://github.com/klnap/next-proxy-chain/tree/main/examples) for individual patterns.
+
 ## Quick example
 
 Handlers are ordinary `ProxyHandler` functions. They use native `NextResponse` values for HTTP effects:
